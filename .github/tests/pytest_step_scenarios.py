@@ -1,0 +1,488 @@
+import hashlib
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass, field
+from pathlib import Path
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
+DEFAULT_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
+STEP_NAME = "pytest"
+
+PROJECT_TOML = (
+    "[project]\n"
+    'name = "sample"\n'
+    'version = "0"\n'
+    'requires-python = ">=3.12"\n'
+    "dependencies = []\n"
+    "[dependency-groups]\n"
+    'dev = ["pytest==9.2.0"]\n'
+)
+DROPPED_VARIABLE_PREFIXES = ("GIT_", "PYTEST_")
+DROPPED_UV_VARIABLES = frozenset(
+    {
+        "UV_BUILD_CONSTRAINT",
+        "UV_CONSTRAINT",
+        "UV_DEV",
+        "UV_ENV_FILE",
+        "UV_EXCLUDE",
+        "UV_EXCLUDE_NEWER",
+        "UV_FORK_STRATEGY",
+        "UV_FROZEN",
+        "UV_ISOLATED",
+        "UV_LOCKED",
+        "UV_NO_DEFAULT_GROUPS",
+        "UV_NO_DEV",
+        "UV_NO_GROUP",
+        "UV_NO_INSTALL_LOCAL",
+        "UV_NO_INSTALL_PROJECT",
+        "UV_NO_INSTALL_WORKSPACE",
+        "UV_NO_PROJECT",
+        "UV_NO_SOURCES",
+        "UV_NO_SOURCES_PACKAGE",
+        "UV_NO_SYNC",
+        "UV_ONLY_INSTALL_LOCAL",
+        "UV_ONLY_INSTALL_PROJECT",
+        "UV_ONLY_INSTALL_WORKSPACE",
+        "UV_OVERRIDE",
+        "UV_PRERELEASE",
+        "UV_PROJECT",
+        "UV_PROJECT_ENVIRONMENT",
+        "UV_RESOLUTION",
+        "UV_WORKING_DIR",
+        "UV_WORKING_DIRECTORY",
+    }
+)
+PASSING_TEST = "def test_passes():\n    assert True\n"
+FAILING_TEST = "def test_fails():\n    assert False\n"
+
+
+@dataclass
+class Scenario:
+    name: str
+    expected_exit: int
+    expected_output: str = ""
+    files: dict[str, str] = field(default_factory=dict)
+    locked_projects: tuple[str, ...] = ()
+    files_after_lock: dict[str, str] = field(default_factory=dict)
+    own_tree: bool = False
+    untracked: tuple[str, ...] = ()
+    pytest_marker_on_path: bool = False
+    step_environment: dict[str, str] = field(default_factory=dict)
+    caller_environment: dict[str, str] = field(default_factory=dict)
+
+
+SCENARIOS = [
+    Scenario(
+        name="no project, a Python script with no test",
+        files={"scripts/tool.py": "VALUE = 1\n"},
+        expected_exit=0,
+        expected_output="0 tests: no uv.lock tracked",
+    ),
+    Scenario(
+        name="no project, a file data/test_notes/readme.py that is no test",
+        files={"data/test_notes/readme.py": "VALUE = 1\n"},
+        expected_exit=0,
+        expected_output="0 tests: no uv.lock tracked",
+    ),
+    Scenario(
+        name="a pytest file with no project",
+        files={"ontology/test_sample.py": PASSING_TEST},
+        expected_exit=1,
+        expected_output="ontology/test_sample.py",
+    ),
+    Scenario(
+        name="a failing *_test.py file with no project",
+        files={"ontology/sample_test.py": FAILING_TEST},
+        expected_exit=1,
+        expected_output="ontology/sample_test.py",
+    ),
+    Scenario(
+        name="a conftest.py outside every project",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": PASSING_TEST,
+            "tools/conftest.py": "VALUE = 1\n",
+        },
+        locked_projects=("engine",),
+        expected_exit=1,
+        expected_output="tools/conftest.py",
+    ),
+    Scenario(
+        name="a passing project beside a failing test file outside it",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": PASSING_TEST,
+            "ontology/test_sample.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        expected_exit=1,
+        expected_output="ontology/test_sample.py",
+    ),
+    Scenario(
+        name="a passing project",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a project whose tests fail",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="two projects, the first failing and the second passing",
+        files={
+            "a/pyproject.toml": PROJECT_TOML,
+            "a/test_sample.py": FAILING_TEST,
+            "b/pyproject.toml": PROJECT_TOML,
+            "b/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("a", "b"),
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="a passing project that reads stdin, then a failing project",
+        files={
+            "a/pyproject.toml": PROJECT_TOML
+            + '[tool.pytest.ini_options]\naddopts = "-s"\n',
+            "a/test_sample.py": (
+                "import sys\n\n\ndef test_reads_stdin():\n    sys.stdin.read()\n"
+            ),
+            "b/pyproject.toml": PROJECT_TOML,
+            "b/test_sample.py": FAILING_TEST,
+        },
+        locked_projects=("a", "b"),
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="a project whose test imports a locked dependency",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML.replace(
+                "dependencies = []", 'dependencies = ["six==1.17.0"]'
+            ),
+            "engine/tests/test_sample.py": (
+                "import six\n\n\ndef test_dependency():\n"
+                '    assert six.__version__ == "1.17.0"\n'
+            ),
+        },
+        locked_projects=("engine",),
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a stale lock",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        files_after_lock={
+            "engine/pyproject.toml": PROJECT_TOML.replace(
+                "dependencies = []", 'dependencies = ["six==1.17.0"]'
+            ),
+        },
+        expected_exit=1,
+        expected_output="--locked",
+    ),
+    Scenario(
+        name="a project with a lock and no test",
+        files={"engine/pyproject.toml": PROJECT_TOML},
+        locked_projects=("engine",),
+        expected_exit=5,
+        expected_output="no tests ran",
+    ),
+    Scenario(
+        name="a passing project at the repository root",
+        files={
+            "pyproject.toml": PROJECT_TOML,
+            "tests/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=(".",),
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a failing project at the repository root",
+        files={
+            "pyproject.toml": PROJECT_TOML,
+            "tests/test_sample.py": FAILING_TEST,
+        },
+        locked_projects=(".",),
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="a passing project in a folder whose name has a space",
+        files={
+            "my project/pyproject.toml": PROJECT_TOML,
+            "my project/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("my project",),
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a failing project in a folder whose name has a space",
+        files={
+            "my project/pyproject.toml": PROJECT_TOML,
+            "my project/test_sample.py": FAILING_TEST,
+        },
+        locked_projects=("my project",),
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="a passing project in a folder with a non-ASCII name",
+        files={
+            "café/pyproject.toml": PROJECT_TOML,
+            "café/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("café",),
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a project folder named eng* beside a failing test file in engine/",
+        files={
+            "eng*/pyproject.toml": PROJECT_TOML,
+            "eng*/test_sample.py": PASSING_TEST,
+            "engine/test_sample.py": FAILING_TEST,
+        },
+        locked_projects=("eng*",),
+        expected_exit=1,
+        expected_output="engine/test_sample.py",
+    ),
+    Scenario(
+        name="a passing project in a folder whose name starts with a dash",
+        files={
+            "-dash/pyproject.toml": PROJECT_TOML,
+            "-dash/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("-dash",),
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a project whose lock lacks pytest, with another pytest on PATH",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML.replace(
+                'dev = ["pytest==9.2.0"]', "dev = []"
+            ),
+            "engine/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        pytest_marker_on_path=True,
+        expected_exit=1,
+        expected_output="No module named pytest",
+    ),
+    Scenario(
+        name="an untracked uv.lock beside a tracked test file",
+        files={
+            "ontology/pyproject.toml": PROJECT_TOML,
+            "ontology/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("ontology",),
+        untracked=("ontology/uv.lock",),
+        expected_exit=1,
+        expected_output="ontology/test_sample.py",
+    ),
+    Scenario(
+        name="git fails",
+        own_tree=True,
+        step_environment={"GIT_DIR": "/nonexistent/missing"},
+        expected_exit=128,
+    ),
+    Scenario(
+        name="this repository's own tree, collect only",
+        own_tree=True,
+        step_environment={"PYTEST_ADDOPTS": "--collect-only -q"},
+        expected_exit=0,
+    ),
+    Scenario(
+        name="this repository's own tree, caller GIT_DIR and GIT_WORK_TREE missing, collect only",
+        own_tree=True,
+        caller_environment={
+            "GIT_DIR": "/nonexistent/missing",
+            "GIT_WORK_TREE": "/nonexistent/missing",
+        },
+        step_environment={"PYTEST_ADDOPTS": "--collect-only -q"},
+        expected_exit=0,
+    ),
+]
+
+
+def read_step_script(workflow: Path, step_name: str) -> str:
+    lines = workflow.read_text(encoding="utf-8").splitlines(keepends=True)
+    for index, line in enumerate(lines):
+        if line.strip() != f"- name: {step_name}":
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+        run_line = lines[index + 1].rstrip("\n")
+        if run_line != " " * (indent + 2) + "run: |":
+            raise SystemExit(f"step {step_name!r}: expected 'run: |', got {run_line!r}")
+        block_indent = " " * (indent + 4)
+        body = []
+        for block_line in lines[index + 2 :]:
+            if block_line.startswith(block_indent):
+                body.append(block_line[len(block_indent) :])
+            elif block_line.strip() == "":
+                body.append("\n")
+            else:
+                break
+        return "".join(body).rstrip("\n") + "\n"
+    raise SystemExit(f"step {step_name!r} not found in {workflow}")
+
+
+def copy_own_tree(destination: Path, environment: dict[str, str]) -> None:
+    listing = subprocess.run(
+        ["git", "-C", str(REPOSITORY_ROOT), "ls-files", "-z"],
+        env=environment,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    for relative in filter(None, listing.split("\0")):
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(REPOSITORY_ROOT / relative, target)
+
+
+def write_files(destination: Path, files: dict[str, str]) -> None:
+    for relative, text in files.items():
+        target = destination / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+
+
+def build_repository(
+    scenario: Scenario, repository: Path, environment: dict[str, str]
+) -> None:
+    repository.mkdir()
+    subprocess.run(
+        ["git", "-c", "init.defaultBranch=main", "init", "--quiet", str(repository)],
+        env=environment,
+        check=True,
+    )
+    if scenario.own_tree:
+        copy_own_tree(repository, environment)
+    write_files(repository, scenario.files)
+    for project in scenario.locked_projects:
+        subprocess.run(
+            ["uv", "lock", "--quiet"],
+            cwd=repository / project,
+            env=environment,
+            check=True,
+        )
+    write_files(repository, scenario.files_after_lock)
+    subprocess.run(
+        ["git", "-C", str(repository), "add", "-A"], env=environment, check=True
+    )
+    for relative in scenario.untracked:
+        subprocess.run(
+            ["git", "-C", str(repository), "rm", "--cached", "--quiet", relative],
+            env=environment,
+            check=True,
+        )
+
+
+def write_pytest_marker(directory: Path, marker: Path) -> None:
+    directory.mkdir()
+    executable = directory / "pytest"
+    executable.write_text(f'#!/bin/sh\n: > "{marker}"\n', encoding="utf-8")
+    executable.chmod(0o755)
+
+
+def isolated_environment(caller: dict[str, str], temporary: Path) -> dict[str, str]:
+    inherited = {
+        name: value
+        for name, value in caller.items()
+        if not name.startswith(DROPPED_VARIABLE_PREFIXES)
+        and name not in DROPPED_UV_VARIABLES
+    }
+    return {
+        **inherited,
+        "TMPDIR": str(temporary),
+        "GIT_CONFIG_GLOBAL": os.devnull,
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+
+
+def run_step(step_file: Path, repository: Path, environment: dict[str, str]):
+    return subprocess.run(
+        ["bash", "-e", str(step_file)],
+        check=False,
+        cwd=repository,
+        env=environment,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+    )
+
+
+def main() -> int:
+    workflow = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_WORKFLOW
+    step = read_step_script(workflow, STEP_NAME)
+    digest = hashlib.sha256(step.encode()).hexdigest()
+    print(f"step {STEP_NAME!r} from {workflow}, sha256 {digest}")
+    if not SCENARIOS:
+        print("no scenarios defined")
+        return 1
+    failures = 0
+    with tempfile.TemporaryDirectory() as scratch:
+        step_file = Path(scratch) / "step.sh"
+        step_file.write_text(step, encoding="utf-8")
+        temporary = Path(scratch) / "tmp"
+        temporary.mkdir()
+        for number, scenario in enumerate(SCENARIOS, start=1):
+            caller = {**os.environ, **scenario.caller_environment}
+            environment = isolated_environment(caller, temporary)
+            repository = Path(scratch) / f"scenario-{number:02d}"
+            build_repository(scenario, repository, environment)
+            step_environment = {**environment, **scenario.step_environment}
+            marker = Path(scratch) / f"marker-{number:02d}"
+            if scenario.pytest_marker_on_path:
+                directory = Path(scratch) / f"path-{number:02d}"
+                write_pytest_marker(directory, marker)
+                step_environment["PATH"] = (
+                    f"{directory}{os.pathsep}{step_environment['PATH']}"
+                )
+            result = run_step(step_file, repository, step_environment)
+            marker_ran = marker.exists()
+            passed = (
+                result.returncode == scenario.expected_exit
+                and scenario.expected_output in result.stdout
+                and not marker_ran
+            )
+            verdict = "PASS" if passed else "FAIL"
+            print(
+                f"{verdict} {number:02d} {scenario.name}: "
+                f"expected exit {scenario.expected_exit}, got {result.returncode}"
+            )
+            if not passed:
+                failures += 1
+                print(f"  expected output to contain {scenario.expected_output!r}")
+                if marker_ran:
+                    print("  the pytest on PATH outside the project ran")
+                for line in result.stdout.splitlines()[-8:]:
+                    print(f"  | {line}")
+    print(f"{len(SCENARIOS) - failures} of {len(SCENARIOS)} scenarios passed")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
