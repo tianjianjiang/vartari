@@ -39,13 +39,24 @@ jobs:
         run: uvx ruff@0.17.8 check .
       - name: ruff format
         run: uvx ruff@0.17.8 format --check .
+      - name: pytest step scenarios
+        run: uv run --no-project python -I .github/tests/pytest_step_scenarios.py
       - name: pytest
         run: |
-          status=0
-          uvx pytest@9.2.0 -q || status=$?
-          tracked=$(git ls-files '*.py')
-          if [ "$status" -eq 5 ] && [ -z "$tracked" ]; then
-            echo "0 tests: no tracked Python files"
+          locks=$(git -c core.quotePath=false ls-files ':(glob)**/uv.lock')
+          excludes=()
+          while IFS= read -r lock; do
+            [ -z "$lock" ] || excludes+=(":(exclude,literal)$(dirname -- "$lock")")
+          done <<< "$locks"
+          outside=$(git -c core.quotePath=false ls-files ':(glob)**/test_*.py' ':(glob)**/*_test.py' ':(glob)**/conftest.py' "${excludes[@]}")
+          if [ -n "$outside" ]; then
+            printf 'pytest files outside every folder with a uv.lock:\n%s\n' "$outside"
+            exit 1
+          fi
+          if [ -z "$locks" ]; then
+            echo "0 tests: no uv.lock tracked"
             exit 0
           fi
-          exit "$status"
+          while IFS= read -r lock; do
+            (cd -- "$(dirname -- "$lock")" && uv sync --locked && uv run --locked python -m pytest) < /dev/null
+          done <<< "$locks"
