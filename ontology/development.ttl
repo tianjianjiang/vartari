@@ -1,0 +1,48 @@
+@prefix om: <https://w3id.org/vartari/ontology#> .
+@prefix dev: <https://w3id.org/vartari/development#> .
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+
+<https://w3id.org/vartari/development> a owl:Ontology ;
+    rdfs:label "vartari development vocabulary" ;
+    rdfs:comment "Terms the development of vartari itself needs (the bootstrap, decision 40). Each domain declares its relations as object properties typed as relationship types, with domain and range (decision 48); they live here, outside memory.ttl, so that the kernel's TBox guard (ontology/tbox_guard.py, memory.ttl only) and lint rule P94 keep the core free of domain and range axioms. The kernel loads this file with memory.ttl and the ontology hash covers it (decision 17)." .
+
+obo:IAO_0000005 a owl:Class ;
+    rdfs:label "objective specification"@en ;
+    rdfs:comment "Reused by IRI from the Information Artifact Ontology without owl:imports: a directive information entity that describes an intended process endpoint. Goal term chosen by the user on 2026-11-04 (candidate iao, docs/mvp/results/2026-10-30-goal-term-tools/RESULTS.txt; rules 5-7 in docs/mvp/results/2026-11-02-rules-5-7-tools/decisions-reconciled.txt)." .
+
+dev:hasGoal a owl:ObjectProperty , om:RelationshipType ;
+    rdfs:label "has goal"@en ;
+    rdfs:domain om:Agent ;
+    rdfs:range obo:IAO_0000005 ;
+    rdfs:comment "The agent holds the objective specification as a goal; stated as an om:RelationshipSituation whose relationship type is this property (decision 48), derived from the discourse units in which the goal was stated and validated." .
+
+dev:hasTask a owl:ObjectProperty , om:RelationshipType ;
+    rdfs:label "has task"@en ;
+    rdfs:domain om:Agent ;
+    rdfs:range obo:IAO_0000005 ;
+    rdfs:comment "The agent instructed the objective specification as a task; stated as an om:RelationshipSituation derived from the user's Instruct unit (decision 48). Approved by the user on 2026-11-05 (task-status plan, gate G2)." .
+
+dev:completesTask a owl:ObjectProperty , om:RelationshipType ;
+    rdfs:label "completes task"@en ;
+    rdfs:domain om:Agent ;
+    rdfs:range obo:IAO_0000005 ;
+    rdfs:comment "The agent deems the task complete. A first version derived from the model's completion report stays on the model channel; only a version derived from the user's confirmation act reaches the user channel (ontology/rules.ttl), which is what closes the task. Approved by the user on 2026-11-05 (task-status plan, gate G2; measurement docs/mvp/results/2026-11-05-task-status-ts2/)." .
+
+dev:decidesAbout a owl:ObjectProperty , om:RelationshipType ;
+    rdfs:label "decides about"@en ;
+    rdfs:domain om:Agent ;
+    rdfs:range skos:Concept ;
+    rdfs:comment "Approved by the user on 2026-11-09 (\"A seems fine but TDD first\", unit urn:uuid:046f013f-3f10-4634-9711-5d8675eb3055) after the tests were made to fail without it (docs/mvp/results/2026-11-09-vocab-tdd/). Decision-topics miss (docs/mvp/results/2026-11-08-decision-topics/): the agent made a decision on the topic, a skos:Concept, the range W3C DCAT 3 gives dcat:theme, its sub-property of dcterms:subject (https://www.w3.org/TR/vocab-dcat-3/#Property:resource_theme); stated as an om:RelationshipSituation derived from the units that state the decision (decision 48), and the decision's wording stays in those units (decision 51). A version derived from a model unit stays on the model channel until a version derived from the user's confirmation of it (ontology/rules.ttl)." .
+
+obo:IAO_0000055 a owl:Class ;
+    rdfs:label "rule"@en ;
+    rdfs:comment "Approved by the user on 2026-11-09 (\"A seems fine but TDD first\", unit urn:uuid:046f013f-3f10-4634-9711-5d8675eb3055) after the tests were made to fail without it (docs/mvp/results/2026-11-09-vocab-tdd/). General-rule miss (docs/mvp/results/2026-11-08-general-rule/): reused by IRI from the Information Artifact Ontology without owl:imports, as obo:IAO_0000005 is: 'A rule is an executable which guides, defines, restricts actions.', a subclass of conditional specification (IAO_0000001) under directive information entity (IAO_0000033) (https://raw.githubusercontent.com/information-artifact-ontology/IAO/master/src/ontology/iao-edit.owl, class IAO_0000055)." .
+
+dev:hasRule a owl:ObjectProperty , om:RelationshipType ;
+    rdfs:label "has rule"@en ;
+    rdfs:domain om:Agent ;
+    rdfs:range obo:IAO_0000055 ;
+    rdfs:comment "Approved by the user on 2026-11-09 (\"A seems fine but TDD first\", unit urn:uuid:046f013f-3f10-4634-9711-5d8675eb3055) after the tests were made to fail without it (docs/mvp/results/2026-11-09-vocab-tdd/). General-rule miss (docs/mvp/results/2026-11-08-general-rule/): the agent holds the rule for every later step of the development, as against a dev:hasTask, which holds for one task; stated as an om:RelationshipSituation derived from the units that state the rule (decision 48), whose wording stays in those units (decision 51). ISO 24617-2 has no rule function, so the unit keeps its dialogue act and the rule is this typed assertion. A version derived from a model unit or a typed user unit stays on the model channel until a version derived from the user's confirmation of it (ontology/rules.ttl)." .

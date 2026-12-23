@@ -1,0 +1,94 @@
+vartari
+
+The files of this repository are licensed under the MIT License. Its text is
+in the file LICENSE.
+
+Quoted definitions
+
+The files under ontology/ reuse terms and phrases of other works. Where a
+comment quotes or repeats a passage, it names the source. Each such passage
+stays under the licence of its source, listed below, and the MIT License of
+this repository does not replace it.
+
+W3C Provenance Ontology (PROV-O)
+  Source: https://www.w3.org/TR/prov-o/
+  Notice of the source: "Copyright © 2011-2013 W3C® (MIT, ERCIM, Keio,
+  Beihang), All Rights Reserved. W3C liability, trademark and document use
+  rules apply."
+  Status of the source: W3C Recommendation, 30 April 2013
+  Licence: the W3C document licence the source links to,
+  https://www.w3.org/Consortium/Legal/copyright-documents
+  Quoted in ontology/memory.ttl: prov:used
+
+W3C Activity Vocabulary
+  Source: https://www.w3.org/TR/activitystreams-vocabulary/
+  Notice of the source: "Copyright © 2017 Activity Streams Working Group,
+  IBM & W3C® (MIT, ERCIM, Keio, Beihang). W3C liability, trademark and
+  permissive document license rules apply."
+  Status of the source: W3C Recommendation, 23 May 2017
+  Licence: the W3C software and document licence the source links to,
+  https://www.w3.org/Consortium/Legal/2015/copyright-software-and-document,
+  whose full text ends this file
+  Quoted in ontology/memory.ttl: as:inReplyTo
+
+Information Artifact Ontology
+  Source: http://purl.obolibrary.org/obo/iao.owl
+  Creators: the contributors that the header of the file at the source
+  address names. It gives no copyright line.
+  Licence: Creative Commons Attribution 4.0 International,
+  https://creativecommons.org/licenses/by/4.0/
+  Quoted in ontology/development.ttl: obo:IAO_0000005, obo:IAO_0000055
+
+Harry Bunt, The Semantics of Dialogue Acts, IWCS 2011
+  Source: https://aclanthology.org/W11-0101/
+  Licence: Creative Commons Attribution-NonCommercial-ShareAlike 3.0,
+  https://creativecommons.org/licenses/by-nc-sa/3.0/, which the ACL
+  Anthology states for its materials from before 2016
+  Quoted in ontology/memory.ttl: om:Inform
+
+W3C Software and Document license, 2015 version
+
+The text below is the notice that the licence of the W3C Activity
+Vocabulary asks every copy of a portion of it to carry.
+
+This work is being provided by the copyright holders under the following
+license.
+
+License
+
+By obtaining and/or copying this work, you (the licensee) agree that you
+have read, understood, and will comply with the following terms and
+conditions.
+
+Permission to copy, modify, and distribute this work, with or without
+modification, for any purpose and without fee or royalty is hereby granted,
+provided that you include the following on ALL copies of the work or
+portions thereof, including modifications:
+
+The full text of this NOTICE in a location viewable to users of the
+redistributed or derivative work.
+
+Any pre-existing intellectual property disclaimers, notices, or terms and
+conditions. If none exist, the W3C Software and Document Short Notice should
+be included.
+
+Notice of any changes or modifications, through a copyright statement on the
+new code or document such as "This software or document includes material
+copied from or derived from [title and URI of the W3C document]. Copyright ©
+[YEAR] W3C® (MIT, ERCIM, Keio, Beihang)."
+
+Disclaimers
+
+THIS WORK IS PROVIDED "AS IS," AND COPYRIGHT HOLDERS MAKE NO
+REPRESENTATIONS OR WARRANTIES, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED
+TO, WARRANTIES OF MERCHANTABILITY OR FITNESS FOR ANY PARTICULAR PURPOSE OR
+THAT THE USE OF THE SOFTWARE OR DOCUMENT WILL NOT INFRINGE ANY THIRD PARTY
+PATENTS, COPYRIGHTS, TRADEMARKS OR OTHER RIGHTS.
+
+COPYRIGHT HOLDERS WILL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, SPECIAL OR
+CONSEQUENTIAL DAMAGES ARISING OUT OF ANY USE OF THE SOFTWARE OR DOCUMENT.
+
+The name and trademarks of copyright holders may NOT be used in advertising
+or publicity pertaining to the work without specific, written prior
+permission. Title to copyright in this work will at all times remain with
+copyright holders.

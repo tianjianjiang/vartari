@@ -39,6 +39,13 @@ jobs:
         run: uvx ruff@0.17.8 check .
       - name: ruff format
         run: uvx ruff@0.17.8 format --check .
+      - name: JDK 21
+        run: |
+          "$JAVA_HOME_21_X64/bin/java" -version
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+      - name: ontology validate
+        run: bash ontology/validate.sh
       - name: pytest step scenarios
         run: uv run --no-project python -I .github/tests/pytest_step_scenarios.py
       - name: pytest

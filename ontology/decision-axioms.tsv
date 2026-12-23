@@ -1,0 +1,41 @@
+source	locator	kind	subjects	object
+C01	plan:545; theory:372	subclass-of	om:Record	prov:Entity
+C02	theory:373	subclass-of	om:DiscourseRecord	om:Record
+C03	plan:497	subclass-of	om:DiscourseUnit	om:Record
+C04	plan:310; theory:377	subclass-of	om:Annotation	om:Record
+C05	plan:310; theory:379	subclass-of	om:Assertion	om:Record
+C06	plan:323; theory:384	subclass-of	om:KernelRecord	om:Record
+C06	plan:323; theory:384	subclass-of	om:CheckResult om:ContestMark om:SuspectedFillIn om:RetryRecord	om:KernelRecord
+C07	plan:347; theory:387	subclass-of	om:StateTransition	om:Record
+C07	plan:347; theory:387	subclass-of	om:Retraction om:Erasure	om:StateTransition
+C08	plan:585	subclass-of	om:AssertionExtraction om:DiscourseAnnotation om:EvidenceLink om:RetractionInterpretation om:Level3Suspicion om:SuspectedEmbedding om:RevocationInterpretation	om:Annotation
+C09	plan:545	subclass-of	om:Agent	prov:Agent
+C10	plan:545; theory:399	subclass-of	om:Ingestion om:ModelCall om:ToolExecution om:Retrieval om:ManualEdit om:KernelCheck	prov:Activity
+C17	plan:631	subclass-of	om:RelationshipSituation	om:Assertion
+C19	theory:370	not-subclass-of	om:Quote om:Assumption om:RelationshipType	prov:Entity
+D01	plan:679	disjoint-group	om:DiscourseRecord om:DiscourseUnit om:Annotation om:Assertion om:KernelRecord om:StateTransition	-
+D02	plan:679	disjoint-group	om:AssertionExtraction om:DiscourseAnnotation om:EvidenceLink om:RetractionInterpretation om:Level3Suspicion om:SuspectedEmbedding om:RevocationInterpretation	-
+D03	plan:679	disjoint-group	om:CheckResult om:ContestMark om:SuspectedFillIn om:RetryRecord	-
+D04	plan:679	disjoint-group	om:Retraction om:Erasure	-
+D05	plan:679	not-disjoint-group	om:Ingestion om:ModelCall om:ToolExecution om:Retrieval om:ManualEdit om:KernelCheck	-
+P01	plan:561	not-functional	om:hasQuote	-
+P02	plan:561	functional-object	om:ofUnit	-
+P03	plan:561	functional-object	om:quoteRole	-
+P04	plan:561	functional-data	om:startOffset om:endOffset om:fragmentHash	-
+P06	plan:593	functional-object	om:embeddedIn	-
+P06	plan:593	irreflexive	om:embeddedIn	-
+P06	plan:593	asymmetric	om:embeddedIn	-
+P07	plan:595	not-transitive	om:embeddedIn	-
+P08	plan:593	functional-object	om:respondsTo	-
+P09	plan:593	functional-data	om:checkedAgainst	-
+P10	theory:431	functional-object	om:previousVersion	-
+P10	theory:431	asymmetric	om:previousVersion	-
+P10	theory:431	subproperty-of	om:previousVersion	om:hasEarlierVersion
+P10	theory:431	subproperty-of	om:previousVersion	prov:wasRevisionOf
+P11	theory:432	transitive	om:hasEarlierVersion	-
+P11	theory:432	subproperty-of	om:hasEarlierVersion	prov:alternateOf
+P12	plan:593	not-functional	prov:wasInformedBy	-
+P16	plan:713	not-transitive	om:trustAtLeast	-
+E03	(extra, approved by the user 2026-10-20)	functional-object	om:agentKind	-
+E11	(extra, approved by the user 2026-10-20)	functional-object	om:relationshipSubject om:relationshipObject	-
+E12	(extra, approved by the user 2026-10-20)	functional-object	om:checkedRecord om:flaggedRecord om:retryOf	-
