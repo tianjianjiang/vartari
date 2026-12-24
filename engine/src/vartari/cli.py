@@ -26,6 +26,7 @@ from vartari.checkpoint import (
     checkpoint,
     note_text,
     note_turtle,
+    resume,
     validate_and_record,
 )
 from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
@@ -125,6 +126,11 @@ def build_parser() -> argparse.ArgumentParser:
     compiled.add_argument("--body", help="file holding the checkpoint body, or - for standard input")
     compiled.add_argument("--session", help="session id of the checkpoint unit (default: a local timestamp)")
     compiled.add_argument("--time-limit", type=float, default=DEFAULT_COMPILE_LIMIT_S, help="seconds per block")
+    resumed = commands.add_parser(
+        "resume", parents=[parent], help="the checkpoints under a label, newest first, and the staged notes"
+    )
+    resumed.add_argument("--label", required=True)
+    resumed.add_argument("--limit", type=positive_int)
     return parser
 
 
@@ -212,6 +218,12 @@ def run_checkpoint(args: argparse.Namespace, store_path: Path, open_kernel: Kern
     return EXIT_OK if result.compiled else EXIT_NOT_ACCEPTED
 
 
+def run_resume(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
+    with open_kernel() as kernel, open_store(store_path, kernel) as store:
+        emit(resume(kernel, store, store_path, args.label, args.limit))
+    return EXIT_OK
+
+
 def run_validate(store_path: Path, open_kernel: KernelOpener) -> int:
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
         found = validate_and_record(kernel, store, store_path)
@@ -239,6 +251,8 @@ def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open)
             return run_note(args, store_path)
         if args.command == "checkpoint":
             return run_checkpoint(args, store_path, open_kernel)
+        if args.command == "resume":
+            return run_resume(args, store_path, open_kernel)
         return run_audit(args, store_path)
     except OntologyParseError as error:
         emit(error.to_json())

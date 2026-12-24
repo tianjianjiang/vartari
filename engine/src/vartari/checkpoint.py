@@ -15,9 +15,12 @@ from vartari.api import (
     Container,
     ValidationResult,
     compile_read_view,
+    held_units,
+    query_answers,
     session_of,
     text_candidate,
     text_unit_graph,
+    unit_text,
     validate,
 )
 from vartari.engine_version import engine_sha256
@@ -36,6 +39,7 @@ CHECKPOINT_SYSTEM = "vartari checkpoint"
 CHECKPOINT_CONTAINER = "checkpoint"
 CHECKPOINT_CHANNEL = "model"
 IRI_SHAPE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>\"{}|\\^`]+$")
+SPARQL_STRING_UNSAFE = re.compile(r"[\"\\\n\r]")
 VALIDATION_RECORD = "validation.json"
 FULL = "full"
 INCREMENTAL = "incremental"
@@ -398,3 +402,33 @@ def checkpoint(
         validation,
         tuple(journal.staged_entries(store_path)),
     )
+
+
+def checkpoint_query(label: str) -> str:
+    if SPARQL_STRING_UNSAFE.search(label):
+        raise NoteError(f"a label may not contain quotes, backslashes or line breaks: {label!r}")
+    return (
+        "PREFIX om: <https://w3id.org/vartari/ontology#> "
+        "SELECT ?unit WHERE { ?unit om:sourceCoordinates ?coordinates . "
+        f'?coordinates om:sourceSystem "{CHECKPOINT_SYSTEM}" ; om:container ?container . '
+        f'?container om:containerKind "{CHECKPOINT_CONTAINER}" ; om:containerIdentifier "{label}" . }}'
+    )
+
+
+def resume(kernel: Kernel, store: Store, store_path: Path, label: str, limit: int | None = None) -> dict[str, object]:
+    rows = query_answers(kernel, store, checkpoint_query(label)).rows
+    units = sorted(
+        (str(row["unit"]) for row in rows),
+        key=lambda iri: store.record_entry(iri).seq,  # type: ignore[union-attr]
+        reverse=True,
+    )
+    held = sorted(unit.iri for unit in held_units(store) if unit.accepted_in is None)
+    return {
+        "label": label,
+        "checkpoints": [
+            {"unit": iri, "accepted_at": store.state(iri).accepted_at, "text": unit_text(store, iri)}
+            for iri in units[:limit]
+        ],
+        "journal": [entry.to_json() for entry in journal.staged_entries(store_path)],
+        "held": held,
+    }

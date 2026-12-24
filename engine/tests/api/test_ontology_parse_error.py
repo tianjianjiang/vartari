@@ -63,9 +63,10 @@ def expected_error(name: str, line: int) -> dict:
     [
         ["query", QUERY],
         ["validate"],
+        ["resume", "--label", "t"],
         ["checkpoint", "--label", "t", "--session", "s"],
     ],
-    ids=["query", "validate", "checkpoint"],
+    ids=["query", "validate", "resume", "checkpoint"],
 )
 def test_should_brake_with_the_file_and_line_when_the_ontology_does_not_parse(
     command: list[str], broken_development: tuple[Path, int], tmp_path: Path, capsys: pytest.CaptureFixture[str]
