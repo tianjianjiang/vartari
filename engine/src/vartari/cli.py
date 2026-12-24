@@ -24,6 +24,7 @@ from vartari.checkpoint import (
     DEFAULT_COMPILE_LIMIT_S,
     NoteError,
     checkpoint,
+    note_annotations,
     note_text,
     note_turtle,
     resume,
@@ -117,6 +118,11 @@ def build_parser() -> argparse.ArgumentParser:
     note.add_argument(
         "--observed-at", metavar="TIME", help="observation time of the original turn (ISO 8601 with offset)"
     )
+    note.add_argument("--annotates", metavar="UNIT", help="stage dialogue-act annotations of this unit")
+    note.add_argument(
+        "--act", action="append", metavar="CLASS", help="communicative-function class of one act, repeatable"
+    )
+    note.add_argument("--model", help="model name that read the unit, for the --annotates annotations")
     compiled = commands.add_parser(
         "checkpoint",
         parents=[parent],
@@ -191,7 +197,22 @@ def run_audit(args: argparse.Namespace, store_path: Path) -> int:
     return EXIT_OK
 
 
+def require_annotation_options(args: argparse.Namespace) -> bool:
+    asked = args.annotates is not None or args.act is not None or args.model is not None
+    if not asked:
+        return False
+    if args.text is not None or args.source is not None:
+        raise UsageError("--annotates stages annotations; give no --text and no Turtle source with it")
+    if args.annotates is None or not args.act or args.model is None:
+        raise UsageError("--annotates needs --act and --model")
+    return True
+
+
 def run_note(args: argparse.Namespace, store_path: Path) -> int:
+    if require_annotation_options(args):
+        block, records = note_annotations(store_path, args.annotates, args.act, args.model, tbox_facts(tbox_graph()))
+        emit({"staged": list(records), "block": block.iri, "observed_at": block.observed_at})
+        return EXIT_OK
     require_text_options(args)
     if args.text is not None:
         root = repository_root(Path.cwd())
