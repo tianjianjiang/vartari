@@ -28,6 +28,7 @@ from vartari.checkpoint import (
     note_text,
     note_turtle,
     resume,
+    unstage_entry,
     validate_and_record,
 )
 from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
@@ -123,6 +124,15 @@ def build_parser() -> argparse.ArgumentParser:
         "--act", action="append", metavar="CLASS", help="communicative-function class of one act, repeatable"
     )
     note.add_argument("--model", help="model name that read the unit, for the --annotates annotations")
+    note.add_argument(
+        "--unstage",
+        metavar="ENTRY",
+        help=(
+            "move the staged entry with this IRI (as listed by resume under journal) from journal/ to discarded/ "
+            "in the store, bytes unchanged and never overwriting; the next checkpoint skips it. "
+            "To restore: mv -n «store»/discarded/«file» «store»/journal/"
+        ),
+    )
     compiled = commands.add_parser(
         "checkpoint",
         parents=[parent],
@@ -208,7 +218,18 @@ def require_annotation_options(args: argparse.Namespace) -> bool:
     return True
 
 
+def run_unstage(args: argparse.Namespace, store_path: Path) -> int:
+    given = (args.source, args.text, args.annotates, args.act, args.model, args.channel, args.session)
+    if any(value is not None for value in given) or args.responds_to is not None or args.observed_at is not None:
+        raise UsageError("--unstage takes only an entry IRI; give no source, --text, --annotates or other option")
+    destination = unstage_entry(store_path, args.unstage)
+    emit({"unstaged": args.unstage, "to": destination.relative_to(store_path).as_posix()})
+    return EXIT_OK
+
+
 def run_note(args: argparse.Namespace, store_path: Path) -> int:
+    if args.unstage is not None:
+        return run_unstage(args, store_path)
     if require_annotation_options(args):
         block, records = note_annotations(store_path, args.annotates, args.act, args.model, tbox_facts(tbox_graph()))
         emit({"staged": list(records), "block": block.iri, "observed_at": block.observed_at})

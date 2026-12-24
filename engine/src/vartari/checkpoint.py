@@ -229,6 +229,19 @@ def note_turtle(store_path: Path, data: str, facts: TboxFacts) -> tuple[Staged, 
     return journal.stage(store_path, staged), records
 
 
+def unstage_entry(store_path: Path, iri: str) -> Path:
+    require_iri(iri)
+    entry = next((staged for staged in journal.staged_entries(store_path) if staged.iri == iri), None)
+    if entry is None:
+        raise NoteError(f"no staged entry has the IRI {iri}")
+    try:
+        return journal.discard(store_path, entry)
+    except FileExistsError as error:
+        raise NoteError(
+            f"{journal.DISCARDED_DIR}/{entry.name} already exists; the entry stays staged and nothing was moved"
+        ) from error
+
+
 def _annotation_turtle(unit: str, acts: Sequence[str], model: str) -> str:
     require_iri(unit)
     if not acts:
