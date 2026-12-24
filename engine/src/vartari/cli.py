@@ -39,6 +39,7 @@ from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
 from vartari.kernel.gate import Kernel, KernelError
 from vartari.kernel.tbox import tbox_facts
 from vartari.ontology import OntologyParseError, tbox_graph
+from vartari.orca_repair import repair_in_scope
 from vartari.read import QueryShapeError
 from vartari.reingest import reingest
 from vartari.store.chain import Verdict
@@ -174,6 +175,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="propose each held unit's bytes as a new unit through the gate; bytes already accepted are skipped",
     )
     reingested.add_argument("--time-limit", type=float, default=DEFAULT_COMPILE_LIMIT_S, help="seconds per unit")
+    repaired = commands.add_parser(
+        "repair-orca-prompts",
+        parents=[parent],
+        help="ingest as user units the Orca chat prompts of a transcript that Orca's journal shows a person typed",
+    )
+    repaired.add_argument("--source", type=Path, required=True, help="session transcript written by an Orca chat")
+    repaired.add_argument(
+        "--snapshot",
+        type=Path,
+        required=True,
+        help="existing journal snapshot file, taken beforehand with python -m tools.orca_journal_snapshot",
+    )
     replayed = commands.add_parser(
         "replay",
         parents=[parent],
@@ -323,6 +336,24 @@ def run_reingest(args: argparse.Namespace, store_path: Path, open_kernel: Kernel
     return EXIT_NOT_ACCEPTED if result.still_held else EXIT_OK
 
 
+def run_repair(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
+    root = repository_root(Path.cwd())
+    repaired = repair_in_scope(args.source, args.snapshot)
+    with open_kernel() as kernel, open_store(store_path, kernel) as store:
+        ingested = write_source(store, repaired.source, root)
+        found = validate_and_record(kernel, store, store_path)
+    emit(
+        {
+            **ingested.to_json(),
+            "cases": repaired.cases,
+            "snapshot": {"path": str(args.snapshot.absolute()), "sha256": repaired.snapshot_sha256},
+            "transcript_sha256": ingested.container_hash,
+            "validation": found.to_json(),
+        }
+    )
+    return EXIT_OK if found.conforms else EXIT_NOT_ACCEPTED
+
+
 def run_validate(store_path: Path, open_kernel: KernelOpener) -> int:
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
         found = validate_and_record(kernel, store, store_path)
@@ -378,6 +409,8 @@ def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open)
             return run_resume(args, store_path, open_kernel)
         if args.command == "reingest":
             return run_reingest(args, store_path, open_kernel)
+        if args.command == "repair-orca-prompts":
+            return run_repair(args, store_path, open_kernel)
         if args.command == "replay":
             return run_replay(args, store_path, open_kernel)
         return run_audit(args, store_path)
