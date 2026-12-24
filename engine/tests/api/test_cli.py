@@ -132,6 +132,7 @@ def refusing_kernel() -> AbstractContextManager[Kernel]:
         ["note", "--text", "zqxnostore note", "--channel", "model"],
         ["checkpoint", "--label", "zqxnostore"],
         ["resume", "--label", "zqxnostore"],
+        ["reingest"],
         pytest.param(["note", "--unstage", "urn:uuid:00000000-0000-4000-8000-000000000000"], id="note-unstage"),
     ],
     ids=lambda argv: argv[0],
