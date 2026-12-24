@@ -259,8 +259,9 @@ def run_checkpoint(args: argparse.Namespace, store_path: Path, open_kernel: Kern
     source = None if args.source is None else claude_code.read(args.source)
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
         ingested = None if source is None else write_source(store, source, root)
+        sessions = None if source is None else list(dict.fromkeys(unit.container_id for unit in source.units))
         result = checkpoint(
-            kernel, store, store_path, args.label, body, root, args.session or local_now(), args.time_limit
+            kernel, store, store_path, args.label, body, root, args.session or local_now(), args.time_limit, sessions
         )
     emit({**result.to_json(), "ingested": None if ingested is None else ingested.to_json()})
     if result.braked:
