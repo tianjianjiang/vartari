@@ -63,6 +63,15 @@ ForgeFed
   Universal Public Domain Dedication.
   Quoted in ontology/development.ttl: forge:Branch, forge:Commit
 
+gist, by Semantic Arts
+  Source: https://w3id.org/semanticarts/ontology/gistCore (gist 14.1.0)
+  Licence: Creative Commons Attribution 4.0 International,
+  https://creativecommons.org/licenses/by/4.0/
+  Quoted in ontology/development.ttl: gist:precedesDirectly. The term keeps
+  its IRI in the gist namespace and its gist definition. The rdfs:domain and
+  the rdfs:range stated for it in that file are stated by vartari, not by
+  gist.
+
 Dependencies under the GNU Lesser General Public License
 
 The engine depends on three packages that are licensed under the GNU Lesser

@@ -23,7 +23,7 @@ PROV = Namespace("http://www.w3.org/ns/prov#")
 EX = Namespace("https://w3id.org/vartari/example#")
 EXAMPLE_PATH = ONTOLOGY_DIR / "fixtures" / "example.ttl"
 INVALID_PATH = ONTOLOGY_DIR / "fixtures" / "shacl-invalid.ttl"
-EXPECTED_DL_CONTROLS = 101
+EXPECTED_DL_CONTROLS = 102
 KERNEL_ONLY_ROOTS = (OM.KernelRecord, OM.StateTransition)
 LAYER_ROOTS = (
     (OM.DiscourseUnit, EventKind.LAYER1_UNIT),

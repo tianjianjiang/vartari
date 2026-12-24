@@ -9,6 +9,7 @@
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix schema: <https://schema.org/> .
 @prefix forge: <https://forgefed.org/ns#> .
+@prefix gist: <https://w3id.org/semanticarts/ns/ontology/gist/> .
 
 ex:bad_record_no_channel a om:DiscourseRecord ;
     om:contentAddress "sha256:ce8dbcef996c5cab3b498182cf010ec7382206a2e89d9cab26e8072faa11c5e9" ; om:ingestionTime "2026-10-18T10:00:00+09:00"^^xsd:dateTime ;
@@ -994,4 +995,12 @@ ex:bad_situation_at_branch_not_a_location a om:RelationshipSituation ;
 
 ex:bad_situation_place_at_location a om:RelationshipSituation ;
     om:relationshipType prov:atLocation ; om:relationshipSubject ex:lisbon ; om:relationshipObject ex:notes_branch ;
+    prov:wasDerivedFrom ex:unit_lives .
+
+ex:bad_situation_task_before_a_place a om:RelationshipSituation ;
+    om:relationshipType gist:precedesDirectly ; om:relationshipSubject ex:task_draft_notes ; om:relationshipObject ex:lisbon ;
+    prov:wasDerivedFrom ex:unit_lives .
+
+ex:bad_situation_task_before_itself a om:RelationshipSituation ;
+    om:relationshipType gist:precedesDirectly ; om:relationshipSubject ex:task_draft_notes ; om:relationshipObject ex:task_draft_notes ;
     prov:wasDerivedFrom ex:unit_lives .

@@ -18,6 +18,7 @@ omsh: sh:declare
     [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] ,
     [ sh:prefix "rdfs" ; sh:namespace "http://www.w3.org/2000/01/rdf-schema#"^^xsd:anyURI ] ,
     [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ] ,
+    [ sh:prefix "gist" ; sh:namespace "https://w3id.org/semanticarts/ns/ontology/gist/"^^xsd:anyURI ] ,
     [ sh:prefix "skos" ; sh:namespace "http://www.w3.org/2004/02/skos/core#"^^xsd:anyURI ] ,
     [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] ,
     [ sh:prefix "as" ; sh:namespace "https://www.w3.org/ns/activitystreams#"^^xsd:anyURI ] ,
@@ -403,6 +404,13 @@ omsh:RelationshipSituationShape a sh:NodeShape ;
                 $this om:relationshipType ?type ; om:relationshipObject ?participant .
                 ?type rdfs:range ?expected .
                 FILTER NOT EXISTS { ?participant rdf:type/rdfs:subClassOf* ?expected }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "{?participant} directly precedes itself, so the order of tasks would leave no next task to derive" ;
+        sh:select """
+            SELECT $this ?participant WHERE {
+                $this om:relationshipType gist:precedesDirectly ; om:relationshipSubject ?participant ; om:relationshipObject ?participant .
             }""" ] ;
     sh:sparql [
         sh:prefixes omsh: ;

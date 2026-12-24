@@ -39,3 +39,4 @@ P16	plan:713	not-transitive	om:trustAtLeast	-
 E03	(extra, approved by the user 2026-10-20)	functional-object	om:agentKind	-
 E11	(extra, approved by the user 2026-10-20)	functional-object	om:relationshipSubject om:relationshipObject	-
 E12	(extra, approved by the user 2026-10-20)	functional-object	om:checkedRecord om:flaggedRecord om:retryOf	-
+task-order	resume question next-action	not-transitive	gist:precedesDirectly	-

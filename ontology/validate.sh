@@ -39,7 +39,7 @@ py_cmd=(uv run --quiet --no-project --with rdflib==7.6.0 --with reasonable==0.4.
 lint_cmd=(uv run --quiet --no-project --with rdflib==7.6.0 python tbox_lint.py)
 guard_cmd=(uv run --quiet --no-project --with rdflib==7.6.0 python tbox_guard.py)
 tbox=(memory.ttl development.ttl)
-expected_dl_controls=101
+expected_dl_controls=102
 
 echo "== SHACL, no inference, TBox merged into the data graph (decisions 7, 54)"
 expect "SHACL on the TBox alone" 0 "conforms True" "${shacl_cmd[@]}" tbox
