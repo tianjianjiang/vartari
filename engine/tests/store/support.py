@@ -1,5 +1,8 @@
 import uuid
 
+from vartari.ontology import ontology_hash
+
+ONTOLOGY_SHA256 = ontology_hash()
 TEST_IRI_PREFIX = "urn:vartari-test:"
 
 
@@ -9,6 +12,8 @@ def opaque_iri(name: str) -> str:
 
 UNIT_IRI = opaque_iri("unit-1")
 ANNOTATION_IRI = opaque_iri("annotation-1")
+CONFIRMATION_IRI = opaque_iri("confirmation-1")
+USER_IRI = f"{TEST_IRI_PREFIX}user-1"
 ANNOTATION_BYTES = f"<{ANNOTATION_IRI}> <urn:vartari-test:ofUnit> <{UNIT_IRI}> .\n".encode()
 ASSERTION_IRI = opaque_iri("assertion-1")
 SKOLEM_CHILD_IRI = f"{ASSERTION_IRI}/.well-known/genid/n0"
