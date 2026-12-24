@@ -1,0 +1,40 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix om: <https://w3id.org/vartari/ontology#> .
+@prefix omsh: <https://w3id.org/vartari/shapes#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+omsh: sh:declare
+    [ sh:prefix "om" ; sh:namespace "https://w3id.org/vartari/ontology#"^^xsd:anyURI ] ,
+    [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] ,
+    [ sh:prefix "as" ; sh:namespace "https://www.w3.org/ns/activitystreams#"^^xsd:anyURI ] .
+
+omsh:AssertionShape a sh:NodeShape ;
+    sh:targetClass om:Assertion ;
+    sh:rule [
+        a sh:SPARQLRule ;
+        sh:prefixes omsh: ;
+        rdfs:comment "Derives the channel of an assertion from the units it was derived from: the lowest of their channels (decision 6), capped at om:modelChannel, because an assertion is written by a model and anything without human approval has no user channel (user rule of 2026-10-28). The cap is lifted only for a version derived from a user unit linked to a model-channel unit its previous version was derived from: a confirmation act (om:confirmationActForm) that om:respondsTo that unit (decision 29), or a typed reply (om:typedForm) that as:inReplyTo that unit and that a model-channel discourse annotation reads as om:AcceptSuggestion with om:functionalDependence on it (decision 57); as:inReplyTo is bound by ingestion from the source, never by the annotation. Applied by the typed query on the read path only; the write gate validates stated triples without inference (decisions 7, 54), so the rule lives apart from shapes.ttl, whose assertion shape rejects a stated channel that differs from this one." ;
+        sh:construct """
+            CONSTRUCT { $this om:channel ?channel . } WHERE {
+                $this prov:wasDerivedFrom ?unit .
+                ?unit om:channel ?lowest .
+                FILTER NOT EXISTS {
+                    $this prov:wasDerivedFrom ?other .
+                    ?other om:channel ?otherChannel .
+                    FILTER NOT EXISTS { ?otherChannel om:trustAtLeast ?lowest }
+                }
+                BIND (IF(
+                    EXISTS {
+                        $this om:previousVersion ?previous ; prov:wasDerivedFrom ?act .
+                        { ?act om:form om:confirmationActForm ; om:respondsTo ?confirmed . }
+                        UNION
+                        { { ?function a om:AcceptSuggestion .
+                            ?reading om:dialogueAct ?function ; om:functionalDependence ?confirmed ; om:annotates ?act .
+                            FILTER EXISTS { ?reading om:channel om:modelChannel } }
+                          { ?act om:form om:typedForm ; as:inReplyTo ?confirmed . } }
+                        ?confirmed om:channel om:modelChannel .
+                        ?previous prov:wasDerivedFrom ?confirmed .
+                    } || NOT EXISTS { ?lowest om:trustAtLeast om:modelChannel },
+                    ?lowest, om:modelChannel) AS ?channel)
+            }""" ] .

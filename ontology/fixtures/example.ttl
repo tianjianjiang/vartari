@@ -1,0 +1,318 @@
+@prefix om: <https://w3id.org/vartari/ontology#> .
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix ex: <https://w3id.org/vartari/example#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix time: <http://www.w3.org/2006/time#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://w3id.org/vartari/example> a owl:Ontology ;
+    rdfs:comment "A fictional conversation that exercises every record kind of the kernel TBox; all names, hashes and texts are invented." .
+
+ex:Person a owl:Class .
+ex:Place a owl:Class .
+ex:Person owl:disjointWith ex:Place .
+ex:livesIn a owl:ObjectProperty , om:RelationshipType ; rdfs:domain ex:Person ; rdfs:range ex:Place .
+ex:alex a ex:Person .
+ex:lisbon a ex:Place .
+
+ex:dialogueActs a skos:ConceptScheme .
+ex:instruct a skos:Concept ; skos:inScheme ex:dialogueActs ; skos:prefLabel "instruct" .
+
+ex:user a om:Agent ; rdfs:label "the user" ; om:agentKind om:humanUser .
+ex:pageAuthor a om:Agent ; rdfs:label "the author of a web page" ; om:agentKind om:externalAuthor .
+ex:directoryPublisher a om:Agent ; rdfs:label "the publisher of a web directory" ; om:agentKind om:organizationAgent .
+
+ex:userWriting a prov:Activity ; prov:wasAssociatedWith ex:user .
+ex:recordedModelCall a om:ModelCall ; om:modelName "example-model-1" .
+ex:searchRun a om:ToolExecution ; om:toolName "example-search" ; om:toolVersion "1.0.0" .
+ex:ingestion a om:Ingestion .
+ex:extractionCall a om:ModelCall ; om:modelName "example-model-1" ; om:promptVersion "extract-v1" ; prov:wasInformedBy ex:ingestion .
+ex:evidenceCall a om:ModelCall ; om:modelName "example-model-1" ; om:promptVersion "evidence-v1" ; prov:wasInformedBy ex:ingestion .
+ex:annotateCall a om:ModelCall ; om:modelName "example-model-1" ; om:promptVersion "annotate-v1" ; prov:wasInformedBy ex:ingestion .
+ex:retractCall a om:ModelCall ; om:modelName "example-model-1" ; om:promptVersion "retract-v1" ; prov:wasInformedBy ex:ingestion .
+ex:suspectCall a om:ModelCall ; om:modelName "example-model-1" ; om:promptVersion "suspect-v1" ; prov:wasInformedBy ex:ingestion .
+ex:embedCall a om:ModelCall ; om:modelName "example-model-1" ; om:promptVersion "embed-v1" ; prov:wasInformedBy ex:ingestion .
+ex:revokeCall a om:ModelCall ; om:modelName "example-model-1" ; om:promptVersion "revoke-v1" ; prov:wasInformedBy ex:ingestion .
+ex:kernelCheck a om:KernelCheck ; prov:wasInformedBy ex:extractionCall .
+
+ex:transcript a om:DiscourseRecord ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:eebccc13bcca2f7143daf3f9345b05130282f3e3cb8f73742adb602ca1845a0e" ;
+    om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    om:originalLocation "conversation-log.jsonl" ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:coordinates_01 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 1" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_02 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 2" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_03 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 2, paste 1" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_04 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 3" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_05 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 4" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_06 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 5" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_07 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 6" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_08 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 7" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+ex:coordinates_09 om:sourceSystem "example chat runtime" ;
+    om:container [ om:containerKind "conversation" ; om:containerIdentifier "c-1" ] ;
+    om:positionInContainer "turn 8" ; om:containerContentHash "sha256:0f5d2d996024f68426d5a00ab5b1989aeb4da9da7382bf744a9f315eb87f1ba0" .
+
+ex:unit_lives a om:DiscourseUnit ;
+    om:form om:typedForm ; om:channel om:userChannel ; prov:wasAttributedTo ex:user ; om:recordOf ex:userWriting ;
+    om:observationTime "2026-10-18T08:50:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_01 ;
+    om:originalLocation "conversation-log.jsonl:1" ;
+    om:contentAddress "sha256:1462acfd3f7301c9b686e161b7cc04262261b53d63d93d39e811b0157d2ef9cd" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_paste_turn a om:DiscourseUnit ;
+    om:form om:typedForm ; om:channel om:userChannel ; prov:wasAttributedTo ex:user ;
+    om:observationTime "2026-10-18T08:51:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_02 ;
+    om:originalLocation "conversation-log.jsonl:2" ;
+    om:contentAddress "sha256:7a16e8cdbd5c7098ed340d0a876fd8cdc680b1e6f1e785e828eedc67fa4d760a" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_paste a om:DiscourseUnit ;
+    om:form om:pastedForm ; om:channel om:externalChannel ; prov:wasAttributedTo ex:pageAuthor ;
+    om:embeddedIn ex:unit_paste_turn ; om:forwardedBy ex:user ;
+    om:observationTime "2026-10-18T08:51:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_03 ;
+    om:originalLocation "conversation-log.jsonl:2" ;
+    om:contentAddress "sha256:9926b4b686fcbb9008218a64694e00c8694f4739fedd97150175770c80c7b012" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_search a om:DiscourseUnit ;
+    om:form om:toolOutputForm ; om:channel om:externalChannel ; om:recordOf ex:searchRun ;
+    om:observationTime "2026-10-18T08:52:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_04 ;
+    om:originalLocation "conversation-log.jsonl:3" ;
+    om:contentAddress "sha256:97cecd61de506b491a163f2e98680ebfeedb0d537f3dffff265af97aa2d0190d" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_model_output a om:DiscourseUnit ;
+    om:form om:modelOutputForm ; om:channel om:modelChannel ; om:recordOf ex:recordedModelCall ;
+    om:observationTime "2026-10-18T08:53:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_05 ;
+    om:originalLocation "conversation-log.jsonl:4" ;
+    om:contentAddress "sha256:91f5dfe0c350154c2284eea015e794b9a7188f4e3dc7adc52904618f9488da36" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_confirm a om:DiscourseUnit ;
+    om:form om:confirmationActForm ; om:channel om:userChannel ; prov:wasAttributedTo ex:user ;
+    om:respondsTo ex:unit_model_output ;
+    om:observationTime "2026-10-18T08:54:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_06 ;
+    om:originalLocation "conversation-log.jsonl:5" ;
+    om:contentAddress "sha256:3004d54bb4bf5a5f43619a4e286bf5a66d533ae5f7adb0cce4606aec022d33fd" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_march a om:DiscourseUnit ;
+    om:form om:typedForm ; om:channel om:userChannel ; prov:wasAttributedTo ex:user ;
+    om:observationTime "2026-10-18T08:55:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_07 ;
+    om:originalLocation "conversation-log.jsonl:6" ;
+    om:contentAddress "sha256:22b3d4eabf4300c22e0f33c7ff0e112f4865625ac50d0907b9b3836c72825a8c" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_revoke a om:DiscourseUnit ;
+    om:form om:typedForm ; om:channel om:userChannel ; prov:wasAttributedTo ex:user ;
+    om:observationTime "2026-10-18T08:56:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_08 ;
+    om:originalLocation "conversation-log.jsonl:7" ;
+    om:contentAddress "sha256:834d42451cf57548beaeb1786159af79bfbf362859e3b0e4c2c9f68c11c70c2a" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:unit_confirm_cleanup a om:DiscourseUnit ;
+    om:form om:confirmationActForm ; om:channel om:userChannel ; prov:wasAttributedTo ex:user ;
+    om:respondsTo ex:unit_model_output ;
+    om:observationTime "2026-10-18T08:57:00+09:00"^^xsd:dateTime ;
+    om:inDiscourseRecord ex:transcript ; om:sourceCoordinates ex:coordinates_09 ;
+    om:originalLocation "conversation-log.jsonl:8" ;
+    om:contentAddress "sha256:8a798890fe93817163b10b5f7bd2ca4d25d84c52739a645a889c173eee7d9d3d" ; om:ingestionTime "2026-10-18T09:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:ingestion .
+
+ex:extraction_lives a om:AssertionExtraction ;
+    om:expresses ex:situation_lives ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_lives ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 36 ; om:fragmentHash "sha256:2a4a183c93aee4912982306d6872b136ed7402c2825cb926c1adf403f149ccd7" ] ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:extraction_lives ] ;
+    om:channel om:modelChannel ;
+    obo:SEPIO_0000168 0.9 ; om:retryCount 0 ;
+    om:contentAddress "sha256:4b172e80e17a5fa73238c20f7f17411e989fb3bad6a0b2318d2cf0e207edf33a" ; om:ingestionTime "2026-10-18T09:01:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:extractionCall .
+
+ex:span_2020 a time:ProperInterval ;
+    time:hasBeginning [ a time:Instant ; om:instantPosition "2020-01-01T00:00:00"^^xsd:dateTime ] ;
+    time:hasEnd [ a time:Instant ; om:instantPosition "2021-01-01T00:00:00"^^xsd:dateTime ] .
+
+ex:situation_lives a om:RelationshipSituation ;
+    om:relationshipType ex:livesIn ; om:relationshipSubject ex:alex ; om:relationshipObject ex:lisbon ;
+    prov:wasDerivedFrom ex:unit_lives ;
+    om:holdsSometimeWithin ex:span_2020 ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:upstreamAccepted ; om:assumptionTarget ex:extraction_lives ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:f44c735d4b80bd69992af2a6899b83132ef54cfbed1a2778f97c8979a9fdd85c" ; om:ingestionTime "2026-10-18T09:01:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:extractionCall .
+
+ex:extraction_march a om:AssertionExtraction ;
+    om:expresses ex:situation_march ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_march ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 34 ; om:fragmentHash "sha256:181cdf73d008bf27b51224ee5eeb402fc127da413d6249b35e4182ad84c61224" ] ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:extraction_march ] ;
+    om:channel om:modelChannel ; obo:SEPIO_0000168 85 ; om:retryCount 1 ;
+    om:contentAddress "sha256:db92e37d70667d1fedaa8e349882f63e20dfae36e4331ca2fddebac56adfe5d9" ; om:ingestionTime "2026-10-18T09:02:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:extractionCall .
+
+ex:span_2020_03 a time:ProperInterval ;
+    time:hasBeginning [ a time:Instant ; om:instantPosition "2020-03-01T00:00:00"^^xsd:dateTime ] ;
+    time:hasEnd [ a time:Instant ; om:instantPosition "2020-04-01T00:00:00"^^xsd:dateTime ] .
+
+ex:situation_march a om:RelationshipSituation ;
+    om:previousVersion ex:situation_lives ;
+    om:relationshipType ex:livesIn ; om:relationshipSubject ex:alex ; om:relationshipObject ex:lisbon ;
+    prov:wasDerivedFrom ex:unit_march ;
+    om:holdsSometimeWithin ex:span_2020_03 ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:456e0feaf63d232fa7426096c06da0aa9a0db8f3fb0081307bfaf27ea4c96d91" ; om:ingestionTime "2026-10-18T09:02:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:extractionCall .
+
+ex:link_search a om:EvidenceLink ;
+    om:evidenceSource ex:unit_search ; om:evidenceTarget ex:situation_lives ;
+    om:stance obo:SEPIO_0000403 ; om:verificationStrength om:saidSo ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_search ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 48 ; om:fragmentHash "sha256:e0711d195338c189c99cd261607734d59d8187fd743f4b21007dc7d8cf82841c" ] ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:link_search ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:522e67d1eb7bea6c31ee436b39fb834a999cbc77bfc1391ded283c4ecee6d748" ; om:ingestionTime "2026-10-18T09:03:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:evidenceCall .
+
+ex:annotation_revoke a om:DiscourseAnnotation ;
+    om:annotates ex:unit_revoke ; om:dialogueAct [ a om:Instruct ] ; om:dimension om:taskDimension ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_revoke ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 43 ; om:fragmentHash "sha256:0b51b6f6d1f6f8a6f0d0e1a7c5b3e1d2c4a6b8d0e2f4a6c8e0b2d4f6a8c0e2b4" ] ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:annotation_revoke ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:fecf15500e395a983126227d1aec183a70a4fda9b3e3d2168b099902d4b56eb6" ; om:ingestionTime "2026-10-18T09:03:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:annotateCall .
+
+ex:retraction_interpretation a om:RetractionInterpretation ;
+    om:retractingUnit ex:unit_march ; om:retractedRecord ex:situation_lives ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_march ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 34 ; om:fragmentHash "sha256:181cdf73d008bf27b51224ee5eeb402fc127da413d6249b35e4182ad84c61224" ] ,
+                _:retraction_reference ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:retraction_interpretation ] ,
+                     [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:retraction_interpretation ;
+                       om:reliesOnQuote _:retraction_reference ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:febea361901881e16a6f7e41f66d8cb25bca740f41c602236c2b017f3c09edd8" ; om:ingestionTime "2026-10-18T09:04:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:retractCall .
+
+_:retraction_reference a om:Quote ; om:ofUnit ex:unit_lives ; om:quoteRole om:referenceContext ;
+    om:startOffset 0 ; om:endOffset 36 ; om:fragmentHash "sha256:2a4a183c93aee4912982306d6872b136ed7402c2825cb926c1adf403f149ccd7" .
+
+ex:suspicion_level3 a om:Level3Suspicion ;
+    om:suspicionTarget ex:situation_lives ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_paste ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 40 ; om:fragmentHash "sha256:d2490123b21caeb49b29a0c4b32a9d3ed0edfc9ca98a1097c7c6c77b307979e2" ] ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:suspicion_level3 ] ,
+                     [ a om:Assumption ; om:assumptionKind om:worldAssumption ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:89f9493adb56a6e6846ad79ecd49bf7c27788fcb0e190658ee170600a7c4ae42" ; om:ingestionTime "2026-10-18T09:04:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:suspectCall .
+
+ex:suspected_embedding a om:SuspectedEmbedding ;
+    om:suspectedEmbeddedUnit ex:unit_lives ; om:suspectedEmbeddingUnit ex:unit_paste_turn ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_lives ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 36 ; om:fragmentHash "sha256:2a4a183c93aee4912982306d6872b136ed7402c2825cb926c1adf403f149ccd7" ] ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:suspected_embedding ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:cb7dc0304bee961bb24858654ca660ca76e1651416c2088f9895740762738a9c" ; om:ingestionTime "2026-10-18T09:04:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:embedCall .
+
+ex:revocation_confirm a om:RevocationInterpretation ;
+    om:revokingUnit ex:unit_revoke ; om:revokedAuthorization ex:unit_confirm ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_revoke ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 43 ; om:fragmentHash "sha256:0b51b6f6d1f6f8a6f0d0e1a7c5b3e1d2c4a6b8d0e2f4a6c8e0b2d4f6a8c0e2b4" ] ,
+                _:revocation_reference ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:revocation_confirm ] ,
+                     [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:revocation_confirm ;
+                       om:reliesOnQuote _:revocation_reference ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:2d73d8b8f3b8bac8b2f2a3c9e7d5a3f4e6c8dae2a4b6c8eae2d4f6b8cae2a4d6" ; om:ingestionTime "2026-10-18T09:06:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:revokeCall .
+
+_:revocation_reference a om:Quote ; om:ofUnit ex:unit_confirm ; om:quoteRole om:referenceContext ;
+    om:startOffset 0 ; om:endOffset 3 ; om:fragmentHash "sha256:1c62c7a7e2a7a9b7a1e1f2b8d6c4f2e3d5b7c9e1f3a5b7d9f1c3e5a7b9d1f3c5" .
+
+ex:check_lives a om:CheckResult ;
+    om:checkedRecord ex:extraction_lives ; om:checkOutcome om:passed ;
+    om:checkedAgainst "sha256:8d294aec1418db5ff57cafd448533d0bdc3880457701e2998413dd9e261fc8ad" ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:ontologyVersionCurrent ; om:assumptionTargetValue "sha256:8d294aec1418db5ff57cafd448533d0bdc3880457701e2998413dd9e261fc8ad" ] ;
+    om:channel om:kernelChannel ;
+    om:contentAddress "sha256:56282272dd81b4e84a773163ea2836fbe0971fa8cbf02b5ec47e5c511219ed05" ; om:ingestionTime "2026-10-18T09:01:05+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:kernelCheck .
+
+ex:check_retraction_interpretation a om:CheckResult ;
+    om:checkedRecord ex:retraction_interpretation ; om:checkOutcome om:passed ;
+    om:checkedAgainst "sha256:8d294aec1418db5ff57cafd448533d0bdc3880457701e2998413dd9e261fc8ad" ;
+    om:channel om:kernelChannel ;
+    om:contentAddress "sha256:5be1b0f3c0a4c1a4b9f3d2e8a7c6b5d4e3f2a1b0c9d8e7f6a5b4c3d2e1f0a9b8" ; om:ingestionTime "2026-10-18T09:04:05+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:kernelCheck .
+
+ex:contest_retract a om:ContestMark ;
+    om:contestedRecord ex:situation_lives , ex:retraction_interpretation ;
+    om:checkedAgainst "sha256:8d294aec1418db5ff57cafd448533d0bdc3880457701e2998413dd9e261fc8ad" ; om:channel om:kernelChannel ;
+    om:contentAddress "sha256:de2c1f928f6043737a0a193e863b00acc659be8c89144451a8a8e7e64be1a89a" ; om:ingestionTime "2026-10-18T09:04:05+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:kernelCheck .
+
+ex:fill_in_march a om:SuspectedFillIn ;
+    om:flaggedRecord ex:extraction_march ; om:flaggedValue "2020-03-15" ;
+    om:checkedAgainst "sha256:8d294aec1418db5ff57cafd448533d0bdc3880457701e2998413dd9e261fc8ad" ; om:channel om:kernelChannel ;
+    om:contentAddress "sha256:35902e1a9588431e32e85bb764138297304852029811bd965c93ac7d3f1d938d" ; om:ingestionTime "2026-10-18T09:02:05+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:kernelCheck .
+
+ex:retry_march a om:RetryRecord ;
+    om:retryOf ex:extraction_march ; om:attemptNumber 1 ; om:violationType "sh:MinCountConstraintComponent" ;
+    om:contradictionLevel 0 ;
+    om:checkedAgainst "sha256:8d294aec1418db5ff57cafd448533d0bdc3880457701e2998413dd9e261fc8ad" ; om:channel om:kernelChannel ;
+    om:contentAddress "sha256:3ab9df9c51b3c2c8a1ee0073f53ee50972d5116f83e5152d93d6c8f719432a16" ; om:ingestionTime "2026-10-18T09:02:01+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:kernelCheck .
+
+ex:retraction_link a om:Retraction ;
+    om:retracts ex:link_search ; om:retractionReason "The directory entry is about a different person named Alex." ;
+    om:authorizedBy ex:unit_confirm_cleanup ; prov:wasAttributedTo ex:user ; om:channel om:kernelChannel ;
+    om:contentAddress "sha256:73ddc5bef1e1db1a06da36e52f2cb968eb7a3ff064fdfa63da0cf2fa3c530642" ; om:ingestionTime "2026-10-18T09:05:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:kernelCheck .
+
+ex:erasure_paste a om:Erasure ;
+    om:erases ex:unit_paste ; om:erasureReason om:privacy ;
+    om:authorizedBy ex:unit_confirm_cleanup ; prov:wasAttributedTo ex:user ; om:channel om:kernelChannel ;
+    om:contentAddress "sha256:912050d3e43673fa2dd08498526e4241eb5f25ab60c8196a0f32fbb133559c6e" ; om:ingestionTime "2026-10-18T09:05:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:kernelCheck .
+
+ex:annotation_reply_depends_on_model_output a om:DiscourseAnnotation ;
+    om:annotates ex:unit_revoke ; om:dialogueAct [ a om:Instruct ] ; om:dimension om:taskDimension ;
+    om:functionalDependence ex:unit_model_output ;
+    om:hasQuote [ a om:Quote ; om:ofUnit ex:unit_revoke ; om:quoteRole om:contentQuote ;
+                  om:startOffset 0 ; om:endOffset 43 ; om:fragmentHash "sha256:0b51b6f6d1f6f8a6f0d0e1a7c5b3e1d2c4a6b8d0e2f4a6c8e0b2d4f6a8c0e2b4" ] ;
+    om:hasAssumption [ a om:Assumption ; om:assumptionKind om:interpretationFidelity ; om:assumptionTarget ex:annotation_reply_depends_on_model_output ] ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:ce8dbcef996c5cab3b498182cf010ec7382206a2e89d9cab26e8072faa11c5e9" ; om:ingestionTime "2026-10-18T10:00:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:annotateCall .

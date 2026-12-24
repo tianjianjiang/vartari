@@ -1,0 +1,126 @@
+bad_record_no_channel	P58 theory:372; P55 plan:497; C20 theory:396	StatedProvenanceShape	om:channel MinCount
+bad_two_generators	P13 plan:577	RecordShape	prov:wasGeneratedBy MaxCount
+bad_copy_kernel_channel	P104 plan:323; C20 theory:396	LayerOneCopyShape	om:channel In
+bad_record_two_recordof	P51 plan:577 (at most one is read from the singular wording; no decision states it)	DiscourseRecordShape	om:recordOf MaxCount
+bad_record_channel_above_units	P70 plan:320	DiscourseRecordShape	ranks above its unit
+bad_paste_not_embedded	E04 (extra, approved by the user 2026-10-20)	DiscourseUnitShape	or([not=[hasValue=om:pastedForm path=om:form]] | [minCount=1 path=om:embeddedIn])
+bad_tool_output_no_execution	P52 plan:497	DiscourseUnitShape	or([not=[hasValue=om:toolOutputForm path=om:form]] | and([class=om:ToolExecution minCount=1 path=om:recordOf]))
+bad_extra_property	P96 plan:671; P95 plan:671	DiscourseUnitClosedShape	om:tier Closed
+bad_unit_coordinates_no_hash	P57 plan:703	DiscourseUnitShape	om:sourceCoordinates Node detail: om:containerContentHash MinCount
+bad_agent_no_kind	E03 (extra, approved by the user 2026-10-20)	AgentShape	om:agentKind MinCount
+bad_model_call_no_name	P89 plan:363	ModelCallShape	om:modelName MinCount
+bad_tool_execution_no_name	P89 plan:363	ToolExecutionShape	om:toolName MinCount
+bad_model_output_attributed	P54 plan:497	DiscourseUnitShape	or([not=[hasValue=om:modelOutputForm path=om:form]] | and([maxCount=0 path=prov:wasAttributedTo]))
+bad_model_output_no_call	P52 plan:497	DiscourseUnitShape	or([not=[hasValue=om:modelOutputForm path=om:form]] | and([class=om:ModelCall minCount=1 path=om:recordOf]))
+bad_unit_no_origin	P54 plan:497	DiscourseUnitShape	or([in=(om:toolOutputForm , om:modelOutputForm) path=om:form] | [minCount=1 path=prov:wasAttributedTo])
+bad_auth_target_typed	P61 plan:513; P18 plan:593	AuthorizationTargetShape	om:form HasValue
+bad_revocation_by_model_unit	P37 plan:695	RevocationInterpretationShape	om:revokingUnit Node detail: om:channel HasValue
+bad_revocation_of_typed_unit	P37 plan:695	RevocationInterpretationShape	om:revokedAuthorization Node detail: om:form HasValue
+bad_interpretation_no_content_quote	P05 plan:561	QuotedInterpretationShape	om:hasQuote QualifiedMinCount
+bad_interpretation_no_fidelity	P83 plan:585	QuotedInterpretationShape	om:hasAssumption QualifiedMinCount
+bad_interpretation_model_no_prompt_version	P67 plan:320; plan:363; decisions 11, 33: prompt version required only with a confidence value	AnnotationShape	or([not=[minCount=1 path=obo:SEPIO_0000168]] | [not=[hasValue=om:modelChannel path=om:channel]] | [node=[property=[minCount=1 path=om:promptVersion]] path=prov:wasGeneratedBy])
+bad_quote_offsets	E06 (extra, approved by the user 2026-10-20)	QuoteShape	om:startOffset LessThan
+bad_extraction_two_assertions	P35 plan:585	AssertionExtractionShape	om:expresses MaxCount
+bad_annotation_act_and_relation	P40 plan:585	DiscourseAnnotationShape	xone(and([maxCount=0 path=om:discourseRelation] , [maxCount=0 path=om:relatedUnit]) | and([maxCount=0 path=om:dialogueAct] , [maxCount=0 path=om:dimension]))
+bad_annotation_act_outside_function_classes	decision 14; user decision of 2026-10-29 (DL class)	DiscourseAnnotationShape	om:dialogueAct Or
+bad_annotation_function_class_as_act	decision 14; user decision of 2026-10-29 (DL class)	DiscourseAnnotationShape	om:dialogueAct Or
+bad_interpretation_annotation_without_quote	P01 plan:561; task of 2026-10-29, decision 3	QuotedInterpretationShape	om:hasQuote MinCount
+bad_annotation_of_model_output	P41 W02 plan:497; plan:263	DiscourseAnnotationShape	om:annotates Node detail: prov:wasAttributedTo MinCount
+bad_annotation_no_dimension	P42 plan:389	DiscourseAnnotationShape	maxCount=1 minCount=1 path=om:dimension]) | and([maxCount=0 path=om:dialogueAct]
+bad_interpretation_tool_channel_from_model_call	P67 plan:320; P46 plan:577	AnnotationShape	or([not=[hasValue=om:trustedToolChannel path=om:channel]] | [class=om:ToolExecution path=prov:wasGeneratedBy])
+bad_interpretation_confidence_not_number	P87 plan:363	AnnotationShape	obo:SEPIO_0000168 Or
+bad_link_no_stance	P31 plan:657	EvidenceLinkShape	om:stance MinCount
+bad_retraction_no_target	P36 plan:585	RetractionInterpretationShape	om:retractedRecord MinCount
+bad_suspicion_tool_channel	P39 plan:287	Level3SuspicionShape	om:channel HasValue
+bad_embedding_same_unit	P45 plan:585; E08 (extra, approved by the user 2026-10-20)	SuspectedEmbeddingShape	om:suspectedEmbeddedUnit Disjoint
+bad_assertion_underived	goal 2026-10-28 part 1 (engine/tests/acceptance/test_write.py:97-108); P49 plan:577	AssertionShape	prov:wasDerivedFrom MinCount
+bad_assertion_derived_from_assertion	goal 2026-10-28 part 1 (engine/tests/acceptance/test_write.py:75-76)	AssertionShape	prov:wasDerivedFrom Class
+bad_assertion_channel_too_high	P68 plan:320	AssertionShape	ranks above the lowest source
+bad_assertion_external_over_model	P68 plan:320; P15 plan:711	AssertionShape	ranks above the lowest source
+bad_assertion_channel_too_low	P68 plan:320	AssertionShape	matches no source it was derived from
+bad_revision_lower_trust	P71 plan:553; P15 plan:711	AssertionShape	has a lower-trust channel than its previous version	derives from a source
+bad_revision_lower_trust_derived	P71 plan:553; goal 2026-10-28 part 2 (engine/tests/acceptance/test_channel.py:59-81)	AssertionShape	derives from a source
+bad_situation_swapped	P92 plan:663	RelationshipSituationShape	relationship subject	relationship object
+bad_interval_reversed	P24 plan:647	IntervalShape	is not before its end
+bad_instant_partial	P25 P23 plan:647	InstantShape	om:instantPosition Datatype
+bad_assumption_world_with_target	P81 plan:537	AssumptionShape	| and([maxCount=0 path=om:assumptionTarget]))
+bad_check_no_outcome	P76 plan:331	CheckResultShape	om:checkOutcome MinCount
+bad_kernel_no_hash	P75 plan:411; plan:331	KernelRecordShape	om:checkedAgainst MinCount
+bad_contest_one_side	P77 plan:459	ContestMarkShape	om:contestedRecord MinCount
+bad_fill_in_no_value	P79 plan:339	SuspectedFillInShape	om:flaggedValue MinCount
+bad_retry_attempt_zero	E07 (extra, approved by the user 2026-10-20)	RetryRecordShape	om:attemptNumber MinInclusive
+bad_transition_model_channel	P63 plan:719	StateTransitionShape	om:channel HasValue
+bad_erasure_no_authorization	P18 plan:593	StateTransitionShape	om:authorizedBy MinCount
+bad_retraction_no_reason	P65 plan:347	RetractionShape	om:retractionReason MinCount
+bad_link_inconclusive	P31 plan:657	EvidenceLinkShape	om:stance In
+bad_link_placeholder_specification	P86 plan:687	EvidenceLinkShape	om:specification Pattern
+bad_assumption_placeholder	P86 plan:687	AssumptionShape	om:assumptionTargetValue Pattern
+bad_transition_not_kernel_generated	P48 plan:577	StateTransitionShape	prov:wasGeneratedBy Class
+bad_assertion_kernel_generated	P49 plan:577	AssertionShape	prov:wasGeneratedBy Or
+bad_erasure_unknown_reason	P65 plan:347	ErasureShape	om:erasureReason Node detail: skos:inScheme HasValue
+bad_unit_unknown_form	C21 plan:497	DiscourseUnitShape	om:form In
+bad_assumption_unknown_kind	C22 plan:537	AssumptionShape	om:assumptionKind In
+bad_kind_no_checkability	C23 plan:537	AssumptionKindShape	om:checkability MinCount
+bad_record_stored_state	C25 plan:477	CheckResultClosedShape	om:recordState Closed
+bad_record_acceptance_time	C26 plan:476	CheckResultClosedShape	om:acceptanceTime Closed
+bad_situation_end_stored	C27 plan:479	RelationshipSituationClosedShape	om:situationEnded Closed
+bad_confirmation_authorization_end	C28 plan:700	DiscourseUnitClosedShape	om:authorizationEnd Closed
+bad_interpretation_removed_terms	C29 plan:687	AssertionExtractionClosedShape	om:confidence Closed	om:about Closed	om:statement Closed
+bad_assertion_depends_on	C30 plan:569	RelationshipSituationClosedShape	om:dependsOn Closed
+bad_unit_produced_in	C31 theory:420	DiscourseUnitClosedShape	om:producedIn Closed
+bad_interpretation_no_quote	P01 plan:561 (P05 fires with it, since a content quote is a quote)	QuotedInterpretationShape	om:hasQuote MinCount
+bad_quote_no_unit	P02 plan:561	QuoteShape	om:ofUnit MinCount
+bad_quote_unknown_role	P03 plan:561	QuoteShape	om:quoteRole In
+bad_kernel_record_no_generator	P14 plan:577	StatedProvenanceShape	prov:wasGeneratedBy MinCount
+bad_retraction_without_target	P17 plan:593	RetractionShape	om:retracts MinCount
+bad_situation_relation_untyped	P19 plan:663	RelationshipSituationShape	om:relationshipType Class
+bad_situation_no_object	P20 plan:663	RelationshipSituationShape	om:relationshipObject MinCount
+bad_situation_bound_not_interval	P21 plan:647	RelationshipSituationShape	om:holdsSometimeWithin Class
+bad_interval_bound_not_instant	P22 plan:647	IntervalShape	time:hasBeginning Class
+bad_interpretation_carries_bound	P27 plan:481; plan:631	AssertionExtractionClosedShape	om:holdsSometimeWithin Closed
+bad_link_no_source	P28 plan:655	EvidenceLinkShape	om:evidenceSource MinCount
+bad_link_target_not_assertion	P29 plan:364	EvidenceLinkShape	om:evidenceTarget Class
+bad_link_source_not_record	P30 plan:506	EvidenceLinkShape	om:evidenceSource Class
+bad_link_no_strength	P32 plan:655; plan:656	EvidenceLinkShape	om:verificationStrength MinCount
+bad_link_two_specifications	P33 plan:656	EvidenceLinkShape	om:specification MaxCount
+bad_retraction_by_model_unit	P36 plan:522	RetractionInterpretationShape	om:retractingUnit Node detail: om:channel HasValue
+bad_retraction_of_discourse_unit	P36 plan:522; P100 theory:493	RetractionInterpretationShape	om:retractedRecord Or
+bad_suspicion_no_target	P38 plan:585	Level3SuspicionShape	om:suspicionTarget MinCount
+bad_interpretation_ingestion_generated	P46 plan:577	AnnotationShape	prov:wasGeneratedBy Or
+bad_unit_generated_by_model_call	P47 plan:577	LayerOneCopyShape	prov:wasGeneratedBy Class
+bad_kernel_record_not_kernel_generated	P48 plan:577	KernelRecordShape	prov:wasGeneratedBy Class
+bad_unit_embedded_in_extraction	P53 plan:497	DiscourseUnitShape	om:embeddedIn Class
+bad_unit_no_form	P55 plan:497	DiscourseUnitShape	om:form MinCount
+bad_unit_no_discourse_record	P56 plan:497	DiscourseUnitShape	om:inDiscourseRecord MinCount
+bad_unit_no_original_location	P59 plan:443; theory:372	LayerOneCopyShape	om:originalLocation MinCount
+bad_record_address_not_sha256	P60 plan:321; E01 (sha256: prefix format, approved by the user 2026-10-20)	RecordShape	om:contentAddress Pattern
+bad_confirmation_no_target	P62 plan:513	DiscourseUnitShape	or([not=[hasValue=om:confirmationActForm path=om:form]] | and([minCount=1 path=om:respondsTo]))
+bad_typed_unit_responds	P62 plan:513; plan:593	DiscourseUnitShape	or([hasValue=om:confirmationActForm path=om:form] | [maxCount=0 path=om:respondsTo])
+bad_transition_by_external_author	P64 plan:719 (checked through agentKind, E03 approved 2026-10-20)	StateTransitionShape	prov:wasAttributedTo Node detail: om:agentKind HasValue
+bad_check_model_channel	P66 plan:323	KernelRecordShape	om:channel HasValue
+bad_assertion_channel_from_reference	P69 plan:561; plan:320	AssertionShape	matches no source it was derived from
+bad_interpretation_revised	P73 plan:554	AssertionExtractionClosedShape	om:previousVersion Closed
+bad_contest_three_sides	P77 plan:459	ContestMarkShape	om:contestedRecord MaxCount
+bad_retry_of_unit	P78 plan:435	RetryRecordShape	om:retryOf Or
+bad_fill_in_of_unit	P79 plan:339; plan:553	SuspectedFillInShape	om:flaggedRecord Or
+bad_retraction_interpretation_uncontested	P80 plan:521; plan:459	RetractionInterpretationShape	no contest mark names both it and the retracted record
+bad_fidelity_target_not_annotation	P81 plan:537	AssumptionShape	| and([class=om:Annotation minCount=1 path=om:assumptionTarget]) |
+bad_environment_with_target	P82 plan:537	AssumptionShape	and([datatype=xsd:string minCount=1 path=om:assumptionTargetValue] , [maxCount=0 path=om:assumptionTarget])
+bad_record_assumption_not_assumption	P85 plan:355	RecordShape	om:hasAssumption Class
+bad_assertion_with_confidence	P88 plan:363	RelationshipSituationClosedShape	obo:SEPIO_0000168 Closed
+bad_manual_edit_unassociated	P90 plan:579	ManualEditShape	prov:wasAssociatedWith MinCount
+bad_unit_record_of_unassociated_writing	P90 plan:579	DiscourseUnitShape	om:recordOf Node detail: - Or
+bad_unit_record_of_container	P91 plan:577	DiscourseUnitShape	om:recordOf Class
+bad_relationship_type_no_range	P93 plan:665	RelationshipTypeShape	rdfs:range|schema:rangeIncludes MinCount
+bad_situation_subject_outside_domain_includes	plan:663; user rule 2026-10-28	RelationshipSituationShape	relationship subject https://w3id.org/vartari/example#lisbon is an instance of no class that	lists with schema:domainIncludes
+bad_situation_object_outside_range_includes	plan:663; user rule 2026-10-28	RelationshipSituationShape	relationship object https://w3id.org/vartari/example#alex is an instance of no class that	lists with schema:rangeIncludes
+bad_record_forwarded_by_activity	P98 plan:319	RecordShape	om:forwardedBy Class
+bad_retraction_of_unit	P100 theory:493; plan:522	RetractionShape	om:retracts Or
+bad_retraction_interpretation_tool_generated	P101 plan:521	RetractionInterpretationShape	prov:wasGeneratedBy Class
+bad_revocation_tool_generated	P102 plan:695	RevocationInterpretationShape	prov:wasGeneratedBy Class
+bad_annotation_tool_generated	P103 plan:387	DiscourseAnnotationShape	prov:wasGeneratedBy Class
+bad_embedding_tool_generated	N01 plan:500 (decision 27 premise; no catalogue row)	SuspectedEmbeddingShape	prov:wasGeneratedBy Class
+bad_agent_unlisted_kind	C09 plan:545; E03	AgentShape	om:agentKind In
+bad_annotation_of_organization_unit	P41 W02 C09 plan:497; plan:263; plan:545	DiscourseAnnotationShape	om:annotates Node detail: prov:wasAttributedTo Node
+bad_plain_assertion	P95 plan:671 (an assertion is of a concrete kind, user 2026-10-20)	AssertionShape	- Class
+bad_reference_without_fidelity	P84 plan:561	AnnotationShape	has no interpretation-fidelity assumption recording that the reference relies on it

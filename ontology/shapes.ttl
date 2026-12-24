@@ -1,0 +1,765 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix om: <https://w3id.org/vartari/ontology#> .
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix omsh: <https://w3id.org/vartari/shapes#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix time: <http://www.w3.org/2006/time#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix schema: <https://schema.org/> .
+@prefix as: <https://www.w3.org/ns/activitystreams#> .
+
+omsh: sh:declare
+    [ sh:prefix "om" ; sh:namespace "https://w3id.org/vartari/ontology#"^^xsd:anyURI ] ,
+    [ sh:prefix "time" ; sh:namespace "http://www.w3.org/2006/time#"^^xsd:anyURI ] ,
+    [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] ,
+    [ sh:prefix "rdfs" ; sh:namespace "http://www.w3.org/2000/01/rdf-schema#"^^xsd:anyURI ] ,
+    [ sh:prefix "skos" ; sh:namespace "http://www.w3.org/2004/02/skos/core#"^^xsd:anyURI ] ,
+    [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] ,
+    [ sh:prefix "as" ; sh:namespace "https://www.w3.org/ns/activitystreams#"^^xsd:anyURI ] ,
+    [ sh:prefix "schema" ; sh:namespace "https://schema.org/"^^xsd:anyURI ] .
+
+omsh:RecordShape a sh:NodeShape ;
+    sh:targetClass om:Record ;
+    sh:property [ sh:path om:channel ; sh:maxCount 1 ;
+                  sh:in ( om:userChannel om:trustedToolChannel om:externalChannel om:modelChannel om:kernelChannel ) ] ;
+    sh:property [ sh:path om:contentAddress ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^sha256:[0-9a-f]{64}$" ] ;
+    sh:property [ sh:path om:ingestionTime ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:maxCount 1 ; sh:class prov:Activity ] ;
+    sh:property [ sh:path om:hasAssumption ; sh:class om:Assumption ] ;
+    sh:property [ sh:path om:forwardedBy ; sh:class om:Agent ] .
+
+omsh:StatedProvenanceShape a sh:NodeShape ;
+    rdfs:comment "Every record other than an assertion states its channel, content address, ingestion time and generating activity (decisions 25, 33). An assertion states none of them: its channel is derived from the units it was derived from, and its content address and ingestion time are those of its chain entry (validated goal of 2026-10-28, parts 1 and 2)." ;
+    sh:targetClass om:DiscourseRecord , om:DiscourseUnit , om:Annotation , om:KernelRecord , om:StateTransition ;
+    sh:property [ sh:path om:channel ; sh:minCount 1 ] ;
+    sh:property [ sh:path om:contentAddress ; sh:minCount 1 ] ;
+    sh:property [ sh:path om:ingestionTime ; sh:minCount 1 ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:minCount 1 ] .
+
+omsh:LayerOneCopyShape a sh:NodeShape ;
+    sh:targetClass om:DiscourseRecord , om:DiscourseUnit ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:class om:Ingestion ] ;
+    sh:property [ sh:path om:originalLocation ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:channel ; sh:in ( om:userChannel om:trustedToolChannel om:externalChannel om:modelChannel ) ] .
+
+omsh:DiscourseRecordShape a sh:NodeShape ;
+    sh:targetClass om:DiscourseRecord ;
+    sh:property [ sh:path om:recordOf ; sh:maxCount 1 ; sh:class prov:Activity ; sh:node omsh:RecordedActivityShape ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "discourse record channel {?channel} ranks above its unit {?unit} ({?unitChannel}); decision 6" ;
+        sh:select """
+            SELECT $this ?channel ?unit ?unitChannel WHERE {
+                $this om:channel ?channel .
+                ?unit om:inDiscourseRecord $this ; om:channel ?unitChannel .
+                FILTER NOT EXISTS { ?unitChannel om:trustAtLeast ?channel }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "discourse record channel {?channel} matches none of its units; it must equal the lowest; decision 6" ;
+        sh:select """
+            SELECT $this ?channel WHERE {
+                $this om:channel ?channel .
+                FILTER EXISTS { ?anyUnit om:inDiscourseRecord $this }
+                FILTER NOT EXISTS { ?unit om:inDiscourseRecord $this ; om:channel ?channel }
+            }""" ] .
+
+omsh:DiscourseUnitShape a sh:NodeShape ;
+    sh:targetClass om:DiscourseUnit ;
+    sh:property [ sh:path om:observationTime ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+    sh:property [ sh:path om:form ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( om:typedForm om:pastedForm om:fileForm om:webPageForm om:toolOutputForm om:modelOutputForm om:confirmationActForm ) ] ;
+    sh:property [ sh:path prov:wasAttributedTo ; sh:maxCount 1 ; sh:class om:Agent ] ;
+    sh:property [ sh:path om:recordOf ; sh:maxCount 1 ; sh:class prov:Activity ; sh:node omsh:RecordedActivityShape ] ;
+    sh:property [ sh:path om:inDiscourseRecord ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseRecord ] ;
+    sh:property [ sh:path om:sourceCoordinates ; sh:minCount 1 ; sh:maxCount 1 ; sh:node omsh:SourceCoordinatesShape ] ;
+    sh:property [ sh:path om:embeddedIn ; sh:maxCount 1 ; sh:class om:DiscourseUnit ] ;
+    sh:property [ sh:path om:respondsTo ; sh:maxCount 1 ; sh:class om:DiscourseUnit ] ;
+    sh:property [ sh:path as:inReplyTo ; sh:maxCount 1 ; sh:class om:DiscourseUnit ] ;
+    sh:or ( [ sh:not [ sh:path om:form ; sh:hasValue om:pastedForm ] ]
+            [ sh:path om:embeddedIn ; sh:minCount 1 ] ) ;
+    sh:or ( [ sh:path om:form ; sh:in ( om:toolOutputForm om:modelOutputForm ) ]
+            [ sh:path prov:wasAttributedTo ; sh:minCount 1 ] ) ;
+    sh:or ( [ sh:not [ sh:path om:form ; sh:hasValue om:toolOutputForm ] ]
+            [ sh:and ( [ sh:path om:recordOf ; sh:minCount 1 ; sh:class om:ToolExecution ]
+                       [ sh:path prov:wasAttributedTo ; sh:maxCount 0 ] ) ] ) ;
+    sh:or ( [ sh:not [ sh:path om:form ; sh:hasValue om:modelOutputForm ] ]
+            [ sh:and ( [ sh:path om:recordOf ; sh:minCount 1 ; sh:class om:ModelCall ]
+                       [ sh:path prov:wasAttributedTo ; sh:maxCount 0 ]
+                       [ sh:path om:channel ; sh:hasValue om:modelChannel ] ) ] ) ;
+    sh:or ( [ sh:not [ sh:path om:form ; sh:hasValue om:confirmationActForm ] ]
+            [ sh:and ( [ sh:path om:respondsTo ; sh:minCount 1 ]
+                       [ sh:path om:channel ; sh:hasValue om:userChannel ] ) ] ) ;
+    sh:or ( [ sh:path om:form ; sh:hasValue om:confirmationActForm ]
+            [ sh:path om:respondsTo ; sh:maxCount 0 ] ) .
+
+omsh:RecordedActivityShape a sh:NodeShape ;
+    rdfs:comment "The activity a layer-1 copy records: a model call, a tool execution, or a human's writing or manual edit associated with that human (decisions 33, 37)." ;
+    sh:or ( [ sh:class om:ModelCall ]
+            [ sh:class om:ToolExecution ]
+            [ sh:path prov:wasAssociatedWith ; sh:minCount 1 ; sh:class om:Agent ] ) .
+
+omsh:AssociationShape a sh:NodeShape ;
+    sh:targetSubjectsOf prov:wasAssociatedWith ;
+    sh:property [ sh:path prov:wasAssociatedWith ; sh:class om:Agent ] .
+
+omsh:ManualEditShape a sh:NodeShape ;
+    sh:targetClass om:ManualEdit ;
+    sh:property [ sh:path prov:wasAssociatedWith ; sh:minCount 1 ; sh:class om:Agent ] .
+
+omsh:SourceCoordinatesShape a sh:NodeShape ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:sourceSystem ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:container ; sh:minCount 1 ; sh:node omsh:ContainerReferenceShape ] ;
+    sh:property [ sh:path om:positionInContainer ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:containerContentHash ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+omsh:ContainerReferenceShape a sh:NodeShape ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:containerKind ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:containerIdentifier ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+omsh:SnapshotUseShape a sh:NodeShape ;
+    rdfs:comment "An activity that uses an entity is the ingestion of a unit repaired from a source system's journal, and it uses exactly one journal snapshot (user decisions of 2026-12-17, provenance carrier of the repair tool and journal facts of the repair snapshot)." ;
+    sh:targetSubjectsOf prov:used ;
+    sh:class om:Ingestion ;
+    sh:property [ sh:path prov:used ; sh:minCount 1 ; sh:maxCount 1 ; sh:node omsh:JournalSnapshotShape ] .
+
+omsh:JournalSnapshotShape a sh:NodeShape ;
+    rdfs:comment "A journal snapshot names its own content address, the content hash of the transcript it was taken against, and the journal facts the classification used." ;
+    sh:class prov:Entity ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:contentAddress ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^sha256:[0-9a-f]{64}$" ] ;
+    sh:property [ sh:path om:containerContentHash ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^sha256:[0-9a-f]{64}$" ] ;
+    sh:property [ sh:path om:sourceMessageId ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:submissionOrigin ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:submissionSourceKind ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+omsh:AgentShape a sh:NodeShape ;
+    sh:targetClass om:Agent ;
+    sh:property [ sh:path rdfs:label ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path om:agentKind ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( om:humanUser om:externalAuthor om:organizationAgent om:unknownAgent ) ] .
+
+omsh:ModelCallShape a sh:NodeShape ;
+    sh:targetClass om:ModelCall ;
+    sh:property [ sh:path om:modelName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:modelVersion ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:promptVersion ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+omsh:ToolExecutionShape a sh:NodeShape ;
+    sh:targetClass om:ToolExecution ;
+    sh:property [ sh:path om:toolName ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path om:toolVersion ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+omsh:AuthorizationTargetShape a sh:NodeShape ;
+    sh:targetObjectsOf om:authorizedBy ;
+    sh:class om:DiscourseUnit ;
+    sh:property [ sh:path om:form ; sh:hasValue om:confirmationActForm ] ;
+    sh:property [ sh:path om:channel ; sh:hasValue om:userChannel ] ;
+    sh:property [ sh:path om:respondsTo ; sh:minCount 1 ] .
+
+omsh:RevocationInterpretationShape a sh:NodeShape ;
+    sh:targetClass om:RevocationInterpretation ;
+    sh:property [ sh:path om:revokingUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseUnit ;
+                  sh:node [ sh:property [ sh:path om:channel ; sh:hasValue om:userChannel ] ] ] ;
+    sh:property [ sh:path om:revokedAuthorization ; sh:minCount 1 ; sh:maxCount 1 ; sh:node omsh:AuthorizationTargetShape ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:class om:ModelCall ] .
+
+omsh:AnnotationShape a sh:NodeShape ;
+    sh:targetClass om:Annotation ;
+    sh:property [ sh:path om:channel ; sh:in ( om:modelChannel om:trustedToolChannel ) ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:or ( [ sh:class om:ModelCall ] [ sh:class om:ToolExecution ] ) ] ;
+    sh:property [ sh:path obo:SEPIO_0000168 ; sh:maxCount 1 ;
+                  sh:or ( [ sh:datatype xsd:decimal ] [ sh:datatype xsd:integer ] [ sh:datatype xsd:double ] ) ] ;
+    sh:property [ sh:path om:retryCount ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "reference-context quote {?quote} has no interpretation-fidelity assumption recording that the reference relies on it; decision 35" ;
+        sh:select """
+            SELECT $this ?quote WHERE {
+                $this om:hasQuote ?quote .
+                ?quote om:quoteRole om:referenceContext .
+                FILTER NOT EXISTS { $this om:hasAssumption ?assumption .
+                                    ?assumption om:assumptionKind om:interpretationFidelity ; om:reliesOnQuote ?quote . }
+            }""" ] ;
+    sh:or ( [ sh:not [ sh:path om:channel ; sh:hasValue om:modelChannel ] ]
+            [ sh:path prov:wasGeneratedBy ; sh:class om:ModelCall ] ) ;
+    sh:or ( [ sh:not [ sh:path obo:SEPIO_0000168 ; sh:minCount 1 ] ]
+            [ sh:not [ sh:path om:channel ; sh:hasValue om:modelChannel ] ]
+            [ sh:path prov:wasGeneratedBy ; sh:node [ sh:property [ sh:path om:promptVersion ; sh:minCount 1 ] ] ] ) ;
+    sh:or ( [ sh:not [ sh:path om:channel ; sh:hasValue om:trustedToolChannel ] ]
+            [ sh:path prov:wasGeneratedBy ; sh:class om:ToolExecution ] ) .
+
+omsh:QuoteShape a sh:NodeShape ;
+    sh:targetClass om:Quote ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:ofUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseUnit ] ;
+    sh:property [ sh:path om:quoteRole ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( om:contentQuote om:referenceContext ) ] ;
+    sh:property [ sh:path om:startOffset ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:lessThan om:endOffset ] ;
+    sh:property [ sh:path om:endOffset ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ] ;
+    sh:property [ sh:path om:fragmentHash ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^sha256:[0-9a-f]{64}$" ] .
+
+omsh:QuotedInterpretationShape a sh:NodeShape ;
+    rdfs:comment "Every annotation other than a discourse annotation, including a record typed only om:Annotation, quotes the content it reads and records the interpretation-fidelity assumption (decisions 5, 35, 38). Only om:DiscourseAnnotation is exempt: it is a statement about the unit it annotates, never a source of an assertion (reconciliation of 2026-10-29, items 1-2; task of 2026-10-29, decision 3)." ;
+    sh:target [ a sh:SPARQLTarget ;
+        sh:prefixes omsh: ;
+        sh:select """
+            SELECT ?this WHERE {
+                ?this rdf:type/rdfs:subClassOf* om:Annotation .
+                FILTER NOT EXISTS { ?this rdf:type/rdfs:subClassOf* om:DiscourseAnnotation }
+            }""" ] ;
+    sh:property [ sh:path om:hasQuote ; sh:minCount 1 ; sh:class om:Quote ] ;
+    sh:property [ sh:path om:hasQuote ; sh:qualifiedMinCount 1 ;
+                  sh:qualifiedValueShape [ sh:path om:quoteRole ; sh:hasValue om:contentQuote ] ] ;
+    sh:property [ sh:path om:hasAssumption ; sh:qualifiedMinCount 1 ;
+                  sh:qualifiedValueShape [ sh:path om:assumptionKind ; sh:hasValue om:interpretationFidelity ] ] .
+
+omsh:AssertionExtractionShape a sh:NodeShape ;
+    sh:targetClass om:AssertionExtraction ;
+    sh:property [ sh:path om:expresses ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:Assertion ] .
+
+omsh:DiscourseAnnotationShape a sh:NodeShape ;
+    sh:targetClass om:DiscourseAnnotation ;
+    sh:property [ sh:path om:annotates ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseUnit ; sh:node omsh:HumanUnitShape ] ;
+    sh:property [ sh:path om:relatedUnit ; sh:node omsh:HumanUnitShape ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:class om:ModelCall ] ;
+    sh:property [ sh:path om:dialogueAct ; sh:or ( [ sh:class om:Inform ] [ sh:class om:Instruct ] [ sh:class om:Disagreement ] [ sh:class om:AcceptSuggestion ] ) ] ;
+    sh:property [ sh:path om:hasQuote ; sh:class om:Quote ] ;
+    sh:xone ( [ sh:and ( [ sh:path om:dialogueAct ; sh:minCount 1 ; sh:maxCount 1 ]
+                         [ sh:path om:discourseRelation ; sh:maxCount 0 ]
+                         [ sh:path om:relatedUnit ; sh:maxCount 0 ]
+                         [ sh:path om:dimension ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( om:taskDimension om:autoFeedbackDimension om:alloFeedbackDimension om:turnManagementDimension om:timeManagementDimension om:discourseStructuringDimension om:ownCommunicationManagementDimension om:partnerCommunicationManagementDimension om:socialObligationsManagementDimension ) ]
+                         [ sh:path om:certaintyQualifier ; sh:maxCount 1 ; sh:in ( om:certainQualifier om:uncertainQualifier ) ]
+                         [ sh:path om:conditionalityQualifier ; sh:maxCount 1 ; sh:in ( om:conditionalQualifier om:unconditionalQualifier ) ]
+                         [ sh:path om:functionalDependence ; sh:class om:DiscourseUnit ]
+                         [ sh:path om:feedbackDependence ; sh:class om:DiscourseUnit ] ) ]
+              [ sh:and ( [ sh:path om:dialogueAct ; sh:maxCount 0 ]
+                         [ sh:path om:discourseRelation ; sh:minCount 1 ; sh:maxCount 1 ; sh:class skos:Concept ]
+                         [ sh:path om:relatedUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseUnit ]
+                         [ sh:path om:dimension ; sh:maxCount 0 ]
+                         [ sh:path om:certaintyQualifier ; sh:maxCount 0 ]
+                         [ sh:path om:conditionalityQualifier ; sh:maxCount 0 ]
+                         [ sh:path om:functionalDependence ; sh:maxCount 0 ]
+                         [ sh:path om:feedbackDependence ; sh:maxCount 0 ] ) ] ) .
+
+omsh:HumanUnitShape a sh:NodeShape ;
+    rdfs:comment "Discourse annotation applies to human-produced units only (decision 27); a functional dependence may point to any discourse unit whose act the annotated reply answers, model output included (decision 57); a human-produced unit is attributed to an agent of kind user or external author (decision 33)." ;
+    sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:class om:Agent ;
+                  sh:node [ sh:property [ sh:path om:agentKind ; sh:minCount 1 ; sh:in ( om:humanUser om:externalAuthor ) ] ] ] .
+
+omsh:EvidenceLinkShape a sh:NodeShape ;
+    sh:targetClass om:EvidenceLink ;
+    sh:property [ sh:path om:evidenceSource ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:Record ] ;
+    sh:property [ sh:path om:evidenceTarget ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:Assertion ] ;
+    sh:property [ sh:path om:stance ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( obo:SEPIO_0000403 obo:SEPIO_0000404 ) ] ;
+    sh:property [ sh:path om:verificationStrength ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( om:saidSo om:unitTest om:propertyTest om:boundedModelCheck om:proof ) ] ;
+    sh:property [ sh:path om:specification ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^(?!(TODO|TBD|FIXME|\\.\\.\\.))" ] .
+
+omsh:RetractionInterpretationShape a sh:NodeShape ;
+    sh:targetClass om:RetractionInterpretation ;
+    sh:property [ sh:path om:retractingUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseUnit ;
+                  sh:node [ sh:property [ sh:path om:channel ; sh:hasValue om:userChannel ] ] ] ;
+    sh:property [ sh:path om:retractedRecord ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:or ( [ sh:class om:Annotation ] [ sh:class om:Assertion ] ) ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:class om:ModelCall ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "retraction interpretation passed its check but no contest mark names both it and the retracted record {?retracted}; decisions 23, 30" ;
+        sh:select """
+            SELECT $this ?retracted WHERE {
+                $this om:retractedRecord ?retracted .
+                ?check om:checkedRecord $this ; om:checkOutcome om:passed .
+                FILTER NOT EXISTS { ?mark a om:ContestMark ; om:contestedRecord $this , ?retracted . }
+            }""" ] .
+
+omsh:Level3SuspicionShape a sh:NodeShape ;
+    sh:targetClass om:Level3Suspicion ;
+    sh:property [ sh:path om:channel ; sh:hasValue om:modelChannel ] ;
+    sh:property [ sh:path om:suspicionTarget ; sh:minCount 1 ; sh:class om:Assertion ] .
+
+omsh:SuspectedEmbeddingShape a sh:NodeShape ;
+    sh:targetClass om:SuspectedEmbedding ;
+    sh:property [ sh:path om:suspectedEmbeddedUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseUnit ;
+                  sh:disjoint om:suspectedEmbeddingUnit ] ;
+    sh:property [ sh:path om:suspectedEmbeddingUnit ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:DiscourseUnit ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:class om:ModelCall ] .
+
+omsh:AssertionShape a sh:NodeShape ;
+    sh:targetClass om:Assertion ;
+    sh:class om:RelationshipSituation ;
+    sh:property [ sh:path om:channel ; sh:in ( om:userChannel om:trustedToolChannel om:externalChannel om:modelChannel ) ] ;
+    sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class om:DiscourseUnit ] ;
+    sh:property [ sh:path om:previousVersion ; sh:maxCount 1 ; sh:class om:Assertion ] ;
+    sh:property [ sh:path om:retryCount ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:or ( [ sh:class om:ModelCall ] [ sh:class om:ToolExecution ] ) ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "assertion channel {?channel} ranks above the lowest source {?unit} ({?unitChannel}) it was derived from; decision 31" ;
+        sh:select """
+            SELECT $this ?channel ?unit ?unitChannel WHERE {
+                $this om:channel ?channel ; prov:wasDerivedFrom ?unit .
+                ?unit om:channel ?unitChannel .
+                FILTER NOT EXISTS { ?unitChannel om:trustAtLeast ?channel }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "assertion channel {?channel} matches no source it was derived from; it must equal the lowest, or om:modelChannel when the assertion is no version derived from a user confirmation act, or a typed reply read as accepting the suggestion, of a model unit its previous version was derived from; decisions 6, 29, 57" ;
+        sh:select """
+            SELECT $this ?channel WHERE {
+                $this om:channel ?channel .
+                FILTER NOT EXISTS { $this prov:wasDerivedFrom ?unit . ?unit om:channel ?channel . }
+                FILTER (?channel != om:modelChannel || EXISTS {
+                    $this om:previousVersion ?previous ; prov:wasDerivedFrom ?act .
+                    { ?act om:form om:confirmationActForm ; om:respondsTo ?confirmed . }
+                    UNION
+                    { ?act om:form om:typedForm ; as:inReplyTo ?confirmed .
+                      ?reading om:annotates ?act ; om:channel om:modelChannel ; om:functionalDependence ?confirmed ; om:dialogueAct ?function .
+                      ?function a om:AcceptSuggestion . }
+                    ?confirmed om:channel om:modelChannel .
+                    ?previous prov:wasDerivedFrom ?confirmed .
+                })
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "assertion channel {?channel} ranks above om:modelChannel without human approval: only a version derived from a user confirmation act (om:confirmationActForm), or a typed reply that a model-channel annotation reads as om:AcceptSuggestion of it, whose reply link (om:respondsTo for the act, as:inReplyTo for the typed reply) names a model unit its previous version was derived from may; user rule of 2026-10-28, decisions 29, 57" ;
+        sh:select """
+            SELECT $this ?channel WHERE {
+                $this om:channel ?channel .
+                FILTER (?channel != om:modelChannel)
+                FILTER NOT EXISTS {
+                    $this om:previousVersion ?previous ; prov:wasDerivedFrom ?act .
+                    { ?act om:form om:confirmationActForm ; om:respondsTo ?confirmed . }
+                    UNION
+                    { ?act om:form om:typedForm ; as:inReplyTo ?confirmed .
+                      ?reading om:annotates ?act ; om:channel om:modelChannel ; om:functionalDependence ?confirmed ; om:dialogueAct ?function .
+                      ?function a om:AcceptSuggestion . }
+                    ?confirmed om:channel om:modelChannel .
+                    ?previous prov:wasDerivedFrom ?confirmed .
+                }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "revision {$this} derives from a source {?unit} ({?channel}) below every source of its previous version {?old}; decisions 6, 34" ;
+        sh:select """
+            SELECT $this ?old ?unit ?channel WHERE {
+                $this om:previousVersion ?old ; prov:wasDerivedFrom ?unit .
+                ?unit om:channel ?channel .
+                FILTER NOT EXISTS {
+                    ?old prov:wasDerivedFrom ?oldUnit .
+                    ?oldUnit om:channel ?oldChannel .
+                    ?channel om:trustAtLeast ?oldChannel .
+                }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "revision {$this} has a lower-trust channel than its previous version {?old}; decisions 6, 34" ;
+        sh:select """
+            SELECT $this ?old WHERE {
+                $this om:previousVersion ?old ; om:channel ?channel .
+                ?old om:channel ?oldChannel .
+                FILTER NOT EXISTS { ?channel om:trustAtLeast ?oldChannel }
+            }""" ] .
+
+omsh:RelationshipSituationShape a sh:NodeShape ;
+    sh:targetClass om:RelationshipSituation ;
+    sh:property [ sh:path om:relationshipType ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:RelationshipType ] ;
+    sh:property [ sh:path om:relationshipSubject ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path om:relationshipObject ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path om:innerBound ; sh:class time:ProperInterval ] ;
+    sh:property [ sh:path om:outerBound ; sh:class time:ProperInterval ] ;
+    sh:property [ sh:path om:holdsSometimeWithin ; sh:class time:ProperInterval ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "relationship subject {?participant} is not asserted as an instance of {?type}'s domain {?expected}; decision 48" ;
+        sh:select """
+            SELECT $this ?participant ?type ?expected WHERE {
+                $this om:relationshipType ?type ; om:relationshipSubject ?participant .
+                ?type rdfs:domain ?expected .
+                FILTER NOT EXISTS { ?participant rdf:type/rdfs:subClassOf* ?expected }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "relationship object {?participant} is not asserted as an instance of {?type}'s range {?expected}; decision 48" ;
+        sh:select """
+            SELECT $this ?participant ?type ?expected WHERE {
+                $this om:relationshipType ?type ; om:relationshipObject ?participant .
+                ?type rdfs:range ?expected .
+                FILTER NOT EXISTS { ?participant rdf:type/rdfs:subClassOf* ?expected }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "relationship subject {?participant} is an instance of no class that {?type} lists with schema:domainIncludes; schema.org gives the listed classes an any-of meaning (https://schema.org/domainIncludes); decision 48, user rule of 2026-10-28" ;
+        sh:select """
+            SELECT $this ?participant ?type WHERE {
+                $this om:relationshipType ?type ; om:relationshipSubject ?participant .
+                FILTER EXISTS { ?type schema:domainIncludes ?listed }
+                FILTER NOT EXISTS { ?type schema:domainIncludes ?expected . ?participant rdf:type/rdfs:subClassOf* ?expected }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "relationship object {?participant} is an instance of no class that {?type} lists with schema:rangeIncludes; schema.org gives the listed classes an any-of meaning (https://schema.org/rangeIncludes); decision 48, user rule of 2026-10-28" ;
+        sh:select """
+            SELECT $this ?participant ?type WHERE {
+                $this om:relationshipType ?type ; om:relationshipObject ?participant .
+                FILTER EXISTS { ?type schema:rangeIncludes ?listed }
+                FILTER NOT EXISTS { ?type schema:rangeIncludes ?expected . ?participant rdf:type/rdfs:subClassOf* ?expected }
+            }""" ] .
+
+omsh:RelationshipTypeShape a sh:NodeShape ;
+    rdfs:comment "A domain declares each relation as an OWL object property typed as a relationship type, with a domain and a range (decision 48): rdfs:domain and rdfs:range, or, for a schema.org property, schema:domainIncludes and schema:rangeIncludes as schema.org states them (user rule of 2026-10-28)." ;
+    sh:targetClass om:RelationshipType ;
+    sh:property [ sh:path rdf:type ; sh:hasValue owl:ObjectProperty ] ;
+    sh:property [ sh:path [ sh:alternativePath ( rdfs:domain schema:domainIncludes ) ] ; sh:minCount 1 ] ;
+    sh:property [ sh:path [ sh:alternativePath ( rdfs:range schema:rangeIncludes ) ] ; sh:minCount 1 ] .
+
+omsh:IntervalShape a sh:NodeShape ;
+    sh:targetClass time:ProperInterval ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path time:hasBeginning ; sh:maxCount 1 ; sh:class time:Instant ] ;
+    sh:property [ sh:path time:hasEnd ; sh:maxCount 1 ; sh:class time:Instant ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "interval beginning {?begin} is not before its end {?end}" ;
+        sh:select """
+            SELECT $this ?begin ?end WHERE {
+                $this time:hasBeginning/om:instantPosition ?begin ; time:hasEnd/om:instantPosition ?end .
+                FILTER (?begin >= ?end)
+            }""" ] .
+
+omsh:InstantShape a sh:NodeShape ;
+    sh:targetClass time:Instant ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:instantPosition ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] .
+
+omsh:AssumptionShape a sh:NodeShape ;
+    sh:targetClass om:Assumption ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:assumptionTarget ] , [ sh:path om:assumptionTargetValue ; sh:pattern "^(?!(TODO|TBD|FIXME|\\.\\.\\.))" ] ;
+    sh:property [ sh:path om:reliesOnQuote ; sh:class om:Quote ;
+                  sh:node [ sh:property [ sh:path om:quoteRole ; sh:hasValue om:referenceContext ] ] ] ;
+    sh:or ( [ sh:path om:assumptionKind ; sh:hasValue om:interpretationFidelity ]
+            [ sh:path om:reliesOnQuote ; sh:maxCount 0 ] ) ;
+    sh:property [ sh:path om:assumptionKind ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( om:upstreamAccepted om:ontologyVersionCurrent om:codeVersion om:interpretationFidelity om:worldAssumption om:environmentAssumption ) ] ;
+    sh:xone ( [ sh:and ( [ sh:path om:assumptionKind ; sh:hasValue om:upstreamAccepted ]
+                         [ sh:path om:assumptionTarget ; sh:minCount 1 ; sh:class om:Record ]
+                         [ sh:path om:assumptionTargetValue ; sh:maxCount 0 ] ) ]
+              [ sh:and ( [ sh:path om:assumptionKind ; sh:hasValue om:interpretationFidelity ]
+                         [ sh:path om:assumptionTarget ; sh:minCount 1 ; sh:class om:Annotation ]
+                         [ sh:path om:assumptionTargetValue ; sh:maxCount 0 ] ) ]
+              [ sh:and ( [ sh:path om:assumptionKind ; sh:in ( om:ontologyVersionCurrent om:codeVersion om:environmentAssumption ) ]
+                         [ sh:path om:assumptionTargetValue ; sh:minCount 1 ; sh:datatype xsd:string ]
+                         [ sh:path om:assumptionTarget ; sh:maxCount 0 ] ) ]
+              [ sh:and ( [ sh:path om:assumptionKind ; sh:hasValue om:worldAssumption ]
+                         [ sh:path om:assumptionTarget ; sh:maxCount 0 ]
+                         [ sh:path om:assumptionTargetValue ; sh:maxCount 0 ] ) ] ) .
+
+omsh:AssumptionKindShape a sh:NodeShape ;
+    rdfs:comment "Every assumption kind states whether the kernel can check it (decision 32)." ;
+    sh:target [ a sh:SPARQLTarget ; sh:prefixes omsh: ;
+                sh:select "SELECT ?this WHERE { ?this skos:inScheme om:assumptionKinds }" ] ;
+    sh:property [ sh:path om:checkability ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:in ( om:kernelCheckable om:toolCheckable om:notCheckable ) ] .
+
+omsh:KernelRecordShape a sh:NodeShape ;
+    sh:targetClass om:KernelRecord ;
+    sh:property [ sh:path om:channel ; sh:hasValue om:kernelChannel ] ;
+    sh:property [ sh:path om:checkedAgainst ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^sha256:[0-9a-f]{64}$" ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:class om:KernelCheck ] ;
+    sh:property [ sh:path om:contradictionLevel ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ; sh:maxInclusive 2 ] .
+
+omsh:CheckResultShape a sh:NodeShape ;
+    sh:targetClass om:CheckResult ;
+    sh:property [ sh:path om:checkedRecord ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:Record ] ;
+    sh:property [ sh:path om:checkOutcome ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( om:passed om:failed om:timedOut ) ] .
+
+omsh:ContestMarkShape a sh:NodeShape ;
+    sh:targetClass om:ContestMark ;
+    sh:property [ sh:path om:contestedRecord ; sh:minCount 2 ; sh:maxCount 2 ; sh:class om:Record ] .
+
+omsh:SuspectedFillInShape a sh:NodeShape ;
+    sh:targetClass om:SuspectedFillIn ;
+    sh:property [ sh:path om:flaggedRecord ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:or ( [ sh:class om:Annotation ] [ sh:class om:Assertion ] ) ] ;
+    sh:property [ sh:path om:flaggedValue ; sh:minCount 1 ; sh:datatype xsd:string ] .
+
+omsh:RetryRecordShape a sh:NodeShape ;
+    sh:targetClass om:RetryRecord ;
+    sh:property [ sh:path om:retryOf ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:or ( [ sh:class om:Annotation ] [ sh:class om:Assertion ] ) ] ;
+    sh:property [ sh:path om:attemptNumber ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+    sh:property [ sh:path om:violationType ; sh:minCount 1 ; sh:datatype xsd:string ] .
+
+omsh:StateTransitionShape a sh:NodeShape ;
+    sh:targetClass om:StateTransition ;
+    sh:property [ sh:path om:channel ; sh:hasValue om:kernelChannel ] ;
+    sh:property [ sh:path om:authorizedBy ; sh:minCount 1 ; sh:maxCount 1 ] ;
+    sh:property [ sh:path prov:wasAttributedTo ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:Agent ;
+                  sh:node [ sh:property [ sh:path om:agentKind ; sh:hasValue om:humanUser ] ] ] ;
+    sh:property [ sh:path prov:wasGeneratedBy ; sh:class om:KernelCheck ] .
+
+omsh:RetractionShape a sh:NodeShape ;
+    sh:targetClass om:Retraction ;
+    sh:property [ sh:path om:retracts ; sh:minCount 1 ; sh:maxCount 1 ;
+                  sh:or ( [ sh:class om:Annotation ] [ sh:class om:Assertion ] ) ] ;
+    sh:property [ sh:path om:retractionReason ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] .
+
+omsh:ErasureShape a sh:NodeShape ;
+    sh:targetClass om:Erasure ;
+    sh:property [ sh:path om:erases ; sh:minCount 1 ; sh:maxCount 1 ; sh:class om:Record ] ;
+    sh:property [ sh:path om:erasureReason ; sh:minCount 1 ; sh:maxCount 1 ; sh:class skos:Concept ;
+                  sh:node [ sh:property [ sh:path skos:inScheme ; sh:hasValue om:erasureReasons ] ] ] .
+
+omsh:DiscourseRecordClosedShape a sh:NodeShape ;
+    sh:targetClass om:DiscourseRecord ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:originalLocation ] ,
+        [ sh:path om:recordOf ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:DiscourseUnitClosedShape a sh:NodeShape ;
+    sh:targetClass om:DiscourseUnit ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:embeddedIn ] ,
+        [ sh:path om:form ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:inDiscourseRecord ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:observationTime ] ,
+        [ sh:path om:originalLocation ] ,
+        [ sh:path om:recordOf ] ,
+        [ sh:path om:respondsTo ] ,
+        [ sh:path as:inReplyTo ] ,
+        [ sh:path om:sourceCoordinates ] ,
+        [ sh:path prov:wasAttributedTo ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:AssertionExtractionClosedShape a sh:NodeShape ;
+    sh:targetClass om:AssertionExtraction ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path obo:SEPIO_0000168 ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:expresses ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:hasQuote ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:DiscourseAnnotationClosedShape a sh:NodeShape ;
+    sh:targetClass om:DiscourseAnnotation ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path obo:SEPIO_0000168 ] ,
+        [ sh:path om:annotates ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:certaintyQualifier ] ,
+        [ sh:path om:conditionalityQualifier ] ,
+        [ sh:path om:dialogueAct ] ,
+        [ sh:path om:dimension ] ,
+        [ sh:path om:feedbackDependence ] ,
+        [ sh:path om:functionalDependence ] ,
+        [ sh:path om:discourseRelation ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:hasQuote ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:relatedUnit ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:EvidenceLinkClosedShape a sh:NodeShape ;
+    sh:targetClass om:EvidenceLink ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path obo:SEPIO_0000168 ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:evidenceSource ] ,
+        [ sh:path om:evidenceTarget ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:hasQuote ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path om:specification ] ,
+        [ sh:path om:stance ] ,
+        [ sh:path om:verificationStrength ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:RetractionInterpretationClosedShape a sh:NodeShape ;
+    sh:targetClass om:RetractionInterpretation ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path obo:SEPIO_0000168 ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:hasQuote ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retractedRecord ] ,
+        [ sh:path om:retractingUnit ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:Level3SuspicionClosedShape a sh:NodeShape ;
+    sh:targetClass om:Level3Suspicion ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path obo:SEPIO_0000168 ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:hasQuote ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path om:suspicionTarget ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:SuspectedEmbeddingClosedShape a sh:NodeShape ;
+    sh:targetClass om:SuspectedEmbedding ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path obo:SEPIO_0000168 ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:hasQuote ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path om:suspectedEmbeddedUnit ] ,
+        [ sh:path om:suspectedEmbeddingUnit ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:RevocationInterpretationClosedShape a sh:NodeShape ;
+    sh:targetClass om:RevocationInterpretation ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path obo:SEPIO_0000168 ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:hasQuote ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path om:revokedAuthorization ] ,
+        [ sh:path om:revokingUnit ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:RelationshipSituationClosedShape a sh:NodeShape ;
+    sh:targetClass om:RelationshipSituation ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:holdsSometimeWithin ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:innerBound ] ,
+        [ sh:path om:outerBound ] ,
+        [ sh:path om:previousVersion ] ,
+        [ sh:path om:relationshipObject ] ,
+        [ sh:path om:relationshipSubject ] ,
+        [ sh:path om:relationshipType ] ,
+        [ sh:path om:retryCount ] ,
+        [ sh:path prov:wasDerivedFrom ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:CheckResultClosedShape a sh:NodeShape ;
+    sh:targetClass om:CheckResult ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:channel ] ,
+        [ sh:path om:checkOutcome ] ,
+        [ sh:path om:checkedAgainst ] ,
+        [ sh:path om:checkedRecord ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:contradictionLevel ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:ContestMarkClosedShape a sh:NodeShape ;
+    sh:targetClass om:ContestMark ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:channel ] ,
+        [ sh:path om:checkedAgainst ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:contestedRecord ] ,
+        [ sh:path om:contradictionLevel ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:SuspectedFillInClosedShape a sh:NodeShape ;
+    sh:targetClass om:SuspectedFillIn ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:channel ] ,
+        [ sh:path om:checkedAgainst ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:contradictionLevel ] ,
+        [ sh:path om:flaggedRecord ] ,
+        [ sh:path om:flaggedValue ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:RetryRecordClosedShape a sh:NodeShape ;
+    sh:targetClass om:RetryRecord ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:attemptNumber ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:checkedAgainst ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:contradictionLevel ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retryOf ] ,
+        [ sh:path om:violationType ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:RetractionClosedShape a sh:NodeShape ;
+    sh:targetClass om:Retraction ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:authorizedBy ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path om:retractionReason ] ,
+        [ sh:path om:retracts ] ,
+        [ sh:path prov:wasAttributedTo ] ,
+        [ sh:path prov:wasGeneratedBy ] .
+
+omsh:ErasureClosedShape a sh:NodeShape ;
+    sh:targetClass om:Erasure ;
+    sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
+    sh:property [ sh:path om:authorizedBy ] ,
+        [ sh:path om:channel ] ,
+        [ sh:path om:contentAddress ] ,
+        [ sh:path om:erases ] ,
+        [ sh:path om:erasureReason ] ,
+        [ sh:path om:forwardedBy ] ,
+        [ sh:path om:hasAssumption ] ,
+        [ sh:path om:ingestionTime ] ,
+        [ sh:path prov:wasAttributedTo ] ,
+        [ sh:path prov:wasGeneratedBy ] .
