@@ -52,10 +52,8 @@ def store(tmp_path: Path, trash_folder: Path) -> Iterator[Store]:
         yield opened
 
 
-def stage_text(store: Store, name: str, body: str) -> Path:
-    staged = journal.stage(
-        store.root, Staged(iri=opaque_iri(name), kind=journal.TEXT, observed_at=OBSERVED_AT, body=body)
-    )
+def stage_text(store: Store, name: str, body: str, kind: str = journal.TEXT) -> Path:
+    staged = journal.stage(store.root, Staged(iri=opaque_iri(name), kind=kind, observed_at=OBSERVED_AT, body=body))
     return journal.journal_dir(store.root) / staged.name
 
 
@@ -97,6 +95,38 @@ def test_should_move_a_staged_entry_to_the_trash_when_it_names_an_erased_record(
     store._erase([SOURCE_IRI], ErasureReason.PRIVACY, confirmation, USER_IRI)
     assert not staged.exists()
     assert {path.name: sha256_of(path) for path in trash_folder.iterdir()} == {staged.name: before}
+
+
+@pytest.mark.parametrize(
+    "turtle",
+    [
+        f'<urn:x:note> <urn:x:says> "{"".join(f"\\u{ord(character):04X}" for character in PASSAGE)}" .',
+        f"@prefix r: <urn:uuid:> .\n<urn:x:note> <urn:x:about> r:{SOURCE_IRI.removeprefix('urn:uuid:')} .",
+        f'@prefix r: <urn:uuid:> .\n<urn:x:note> <urn:x:says> "x"^^r:{SOURCE_IRI.removeprefix("urn:uuid:")} .',
+    ],
+    ids=["passage in escapes", "record under a prefix", "record as a datatype"],
+)
+def test_should_move_a_staged_turtle_block_to_the_trash_when_its_terms_hold_what_is_erased(
+    store: Store, trash_folder: Path, turtle: str
+) -> None:
+    confirmation = confirm(store)
+    store._append(EventKind.LAYER1_UNIT, SOURCE_IRI, SOURCE_BYTES)
+    staged = stage_text(store, "staged-turtle", turtle, journal.TURTLE)
+    assert PASSAGE not in turtle
+    assert SOURCE_IRI not in turtle
+    store._erase([SOURCE_IRI], ErasureReason.PRIVACY, confirmation, USER_IRI)
+    assert not staged.exists()
+    assert [path.name for path in trash_folder.iterdir()] == [staged.name]
+
+
+def test_should_erase_when_a_staged_turtle_block_is_nested_too_deep_to_parse(store: Store, trash_folder: Path) -> None:
+    confirmation = confirm(store)
+    store._append(EventKind.LAYER1_UNIT, SOURCE_IRI, SOURCE_BYTES)
+    nested = f"<urn:x:note> <urn:x:list> {'(' * 2000}1{')' * 2000} ."
+    staged = stage_text(store, "staged-nested", nested, journal.TURTLE)
+    store._erase([SOURCE_IRI], ErasureReason.PRIVACY, confirmation, USER_IRI)
+    assert staged.exists()
+    assert files_holding(store.root, PASSAGE_NEEDLE) == []
 
 
 def test_should_keep_a_staged_entry_when_it_shares_no_passage_with_the_erased_unit(

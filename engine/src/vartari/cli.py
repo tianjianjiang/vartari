@@ -21,11 +21,15 @@ from vartari.api import (
     search,
 )
 from vartari.checkpoint import (
+    NoteError,
+    note_text,
+    note_turtle,
     validate_and_record,
 )
 from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
 from vartari.kernel.gate import Kernel, KernelError
-from vartari.ontology import OntologyParseError
+from vartari.kernel.tbox import tbox_facts
+from vartari.ontology import OntologyParseError, tbox_graph
 from vartari.read import QueryShapeError
 from vartari.store.chain import Verdict
 from vartari.store.store import StoreError, local_now
@@ -36,6 +40,7 @@ EXIT_NOT_ACCEPTED = 1
 EXIT_REFUSED = 2
 EXIT_BRAKE = 3
 REFUSED_ERRORS = (
+    NoteError,
     BatchShapeError,
     UnrelatedCandidateError,
     KernelError,
@@ -98,6 +103,15 @@ def build_parser() -> argparse.ArgumentParser:
     inspect = commands.add_parser("audit", parents=[parent], help="chain entries and derived states")
     inspect.add_argument("iri", nargs="?")
     commands.add_parser("validate", parents=[parent], help="validate the whole accepted view against the shapes")
+    note = commands.add_parser("note", parents=[parent], help="stage one text unit or one Turtle block in the journal")
+    note.add_argument("source", nargs="?", help="Turtle file, or - for standard input (the default)")
+    note.add_argument("--text", help="plain text to stage as one layer-1 unit instead of Turtle")
+    note.add_argument("--channel", choices=sorted(CHANNELS), help="channel of the --text unit")
+    note.add_argument("--session", help="session id of the --text unit (default: a local timestamp)")
+    note.add_argument("--responds-to", metavar="UNIT", help="stage the --text unit as a confirmation act of this unit")
+    note.add_argument(
+        "--observed-at", metavar="TIME", help="observation time of the original turn (ISO 8601 with offset)"
+    )
     return parser
 
 
@@ -158,6 +172,20 @@ def run_audit(args: argparse.Namespace, store_path: Path) -> int:
     return EXIT_OK
 
 
+def run_note(args: argparse.Namespace, store_path: Path) -> int:
+    require_text_options(args)
+    if args.text is not None:
+        root = repository_root(Path.cwd())
+        staged = note_text(
+            store_path, args.text, args.channel, root, args.session or local_now(), args.responds_to, args.observed_at
+        )
+        emit({"staged": [staged.iri], "observed_at": staged.observed_at})
+        return EXIT_OK
+    block, records = note_turtle(store_path, read_source(args.source), tbox_facts(tbox_graph()))
+    emit({"staged": list(records), "block": block.iri, "observed_at": block.observed_at})
+    return EXIT_OK
+
+
 def run_validate(store_path: Path, open_kernel: KernelOpener) -> int:
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
         found = validate_and_record(kernel, store, store_path)
@@ -181,6 +209,8 @@ def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open)
             return run_query(args, store_path, open_kernel)
         if args.command == "validate":
             return run_validate(store_path, open_kernel)
+        if args.command == "note":
+            return run_note(args, store_path)
         return run_audit(args, store_path)
     except OntologyParseError as error:
         emit(error.to_json())

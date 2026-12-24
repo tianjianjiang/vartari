@@ -11,8 +11,11 @@ from pathlib import Path
 from types import TracebackType
 from typing import Self
 
+import rdflib
+import rdflib.exceptions
+
 from vartari.hashing import sha256_hex
-from vartari.journal import SUFFIX, discarded_dir, journal_dir
+from vartari.journal import SUFFIX, TURTLE, discarded_dir, journal_dir
 from vartari.store.chain import (
     ChainEntry,
     EntryDraft,
@@ -242,17 +245,32 @@ def strings_of(value: object) -> Iterator[str]:
             yield from strings_of(item)
 
 
+def turtle_texts(body: str) -> list[str]:
+    try:
+        graph = rdflib.Graph().parse(data=body, format="turtle")
+    except (AssertionError, SyntaxError, LookupError, RecursionError, ValueError, rdflib.exceptions.ParserError):
+        return []
+    terms = {term for triple in graph for term in triple}
+    datatypes = {term.datatype for term in terms if isinstance(term, rdflib.Literal) and term.datatype is not None}
+    return [str(term) for term in terms | datatypes]
+
+
 def staged_texts(text: str) -> list[str]:
     try:
-        return [text, *strings_of(json.loads(text))]
+        entry = json.loads(text)
     except ValueError:
         return [text]
+    is_turtle = isinstance(entry, dict) and entry.get("kind") == TURTLE
+    return [text, *strings_of(entry), *(turtle_texts(str(entry.get("body"))) if is_turtle else [])]
 
 
 def holds_erased(text: str, erased: set[str], windows: frozenset[str]) -> bool:
-    if any(record in text for record in erased):
+    if not erased and not windows:
+        return False
+    parts = staged_texts(text)
+    if any(record in part for part in parts for record in erased):
         return True
-    return bool(windows) and any(shares_window(windows, part) for part in staged_texts(text))
+    return bool(windows) and any(shares_window(windows, part) for part in parts)
 
 
 def authorization_problem(
