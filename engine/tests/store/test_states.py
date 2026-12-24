@@ -6,6 +6,7 @@ from tests.store.support import (
     CHECK_IRI,
     CONFIRMATION_IRI,
     CONTEST_IRI,
+    NEEDLE,
     ONTOLOGY_SHA256,
     UNIT_BYTES,
     UNIT_IRI,
@@ -15,11 +16,14 @@ from tests.store.support import (
     record_check,
 )
 from vartari.store.chain import ChainEntryError, ErasureReason, EventKind, Verdict
-from vartari.store.states import DerivedState, RecordState, derive_states
+from vartari.store.states import DerivedState, RecordState, copy_description_iri, derive_states
 from vartari.store.store import DuplicateRecordError, Store, UnknownRecordError
 
 RECHECK_IRI = opaque_iri("check-2")
 FILL_IN_IRI = opaque_iri("fill-in-1")
+DESCRIPTION_IRI = opaque_iri("description-1")
+COPY_DESCRIPTION_IRI = copy_description_iri(UNIT_IRI)
+DESCRIPTION_BYTES = f"<{UNIT_IRI}> <urn:vartari-test:channel> <urn:vartari-test:userChannel> .\n".encode()
 
 
 def append_annotation(store: Store) -> None:
@@ -40,6 +44,31 @@ def test_should_derive_accepted_at_check_time_when_the_verdict_is_accepted(store
     append_annotation(store)
     check = record_check(store, CHECK_IRI, ANNOTATION_IRI, Verdict.ACCEPTED, ONTOLOGY_SHA256)
     assert store.state(ANNOTATION_IRI) == DerivedState(RecordState.ACCEPTED, accepted_at=check.at)
+
+
+def test_should_derive_accepted_at_description_time_when_an_ingested_copy_is_described(store: Store) -> None:
+    store._append(EventKind.LAYER1_UNIT, UNIT_IRI, UNIT_BYTES)
+    assert store.lexical(NEEDLE, 10) == []
+    description = store._append(EventKind.UNIT_DESCRIPTION, COPY_DESCRIPTION_IRI, DESCRIPTION_BYTES, refs=(UNIT_IRI,))
+    assert store.state(UNIT_IRI) == DerivedState(RecordState.ACCEPTED, accepted_at=description.at)
+    assert store.lexical(NEEDLE, 10) == [UNIT_IRI]
+
+
+def test_should_keep_a_layer1_unit_pending_when_its_description_is_not_an_ingested_copy_description(
+    store: Store,
+) -> None:
+    store._append(EventKind.LAYER1_UNIT, UNIT_IRI, UNIT_BYTES)
+    store._append(EventKind.UNIT_DESCRIPTION, DESCRIPTION_IRI, DESCRIPTION_BYTES, refs=(UNIT_IRI,))
+    assert store.state(UNIT_IRI) == DerivedState(RecordState.PENDING)
+    assert store.lexical(NEEDLE, 10) == []
+
+
+def test_should_keep_a_held_layer1_unit_held_when_a_description_follows(store: Store) -> None:
+    store._append(EventKind.LAYER1_UNIT, UNIT_IRI, UNIT_BYTES)
+    record_check(store, CHECK_IRI, UNIT_IRI, Verdict.REJECTED, ONTOLOGY_SHA256)
+    store._append(EventKind.UNIT_DESCRIPTION, COPY_DESCRIPTION_IRI, DESCRIPTION_BYTES, refs=(UNIT_IRI,))
+    assert store.state(UNIT_IRI) == DerivedState(RecordState.HELD_FOR_REINGESTION)
+    assert store.lexical(NEEDLE, 10) == []
 
 
 @pytest.mark.parametrize(

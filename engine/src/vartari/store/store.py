@@ -38,6 +38,7 @@ from vartari.store.ledger import (
 )
 from vartari.store.ntriples import Triple, parse_ntriples, skolemised, statement_of
 from vartari.store.quotes import passage_windows, record_texts, shares_window
+from vartari.store.sqlite_index import SqliteIndex
 from vartari.store.states import FINAL_STATES, SEARCHABLE_STATES, DerivedState, RecordState, derive_states
 from vartari.trash import TrashError, TrashMover, system_trash
 
@@ -333,7 +334,7 @@ class Store:
         cls,
         root: Path,
         user_iri: str,
-        index_factory: IndexFactory,
+        index_factory: IndexFactory = SqliteIndex.open,
         clock: Callable[[], str] = local_now,
         busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS,
         trash: TrashMover = system_trash,
@@ -545,7 +546,8 @@ class Store:
         files_clean = self._scrub_derived_files()
         ledger_clean = self._ledger.checkpoint()
         index_clean = self._index.checkpoint()
-        if not (files_clean and ledger_clean and index_clean):
+        index_complete = self._index.applied_seq() == self._ledger.last_seq()
+        if not (files_clean and ledger_clean and index_clean and index_complete):
             return False
         self._ledger._clear_scrub_owed()
         return True

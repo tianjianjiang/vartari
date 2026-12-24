@@ -4,17 +4,22 @@ import pytest
 
 from tests.store.support import (
     ANNOTATION_IRI,
+    INDEX_FILE_NAMES,
+    NEEDLE,
     TWIN_UNIT_IRI,
     UNIT_BYTES,
     UNIT_IRI,
     USER_IRI,
     PopulatedStore,
+    confirm,
     execute_on_ledger,
     opaque_iri,
     open_store,
 )
 from vartari.store.chain import EntryDraft, ErasureReason, EventKind, VerifyResult
-from vartari.store.ledger import HEAD_ANCHOR_NAME, REASON_HEAD_MISMATCH, HeadMismatchError
+from vartari.store.ledger import HEAD_ANCHOR_NAME, REASON_HEAD_MISMATCH, REASON_MALFORMED_ROW, HeadMismatchError
+from vartari.store.sqlite_index import SqliteIndex
+from vartari.store.states import RecordState
 from vartari.store.store import ChainIntegrityError, Store
 
 LAST_SEQ = 4
@@ -111,3 +116,22 @@ def test_should_refuse_writes_when_the_anchor_trails_by_one_but_the_next_entry_d
     with pytest.raises(ChainIntegrityError):
         store._append(EventKind.LAYER1_UNIT, LATER_UNIT_IRI, LATER_UNIT_BYTES)
     assert anchor_bytes(store.root) == stale
+
+
+def test_should_open_without_catching_up_and_refuse_writes_when_a_chain_row_is_malformed(store_root: Path) -> None:
+    with open_store(store_root) as store:
+        act = confirm(store)
+        store._append(EventKind.LAYER1_UNIT, UNIT_IRI, UNIT_BYTES)
+    execute_on_ledger(store_root, "UPDATE chain SET refs = 'not json' WHERE seq = 1")
+    for name in INDEX_FILE_NAMES:
+        (store_root / name).unlink(missing_ok=True)
+    with open_store(store_root) as reopened:
+        assert reopened.verify() == VerifyResult(ok=False, first_bad_seq=1, reason=REASON_MALFORMED_ROW)
+        assert isinstance(reopened._index, SqliteIndex)
+        assert reopened._index.applied_seq() == -1
+        assert reopened.lexical(NEEDLE, 5, frozenset(RecordState)) == []
+        with pytest.raises(ChainIntegrityError):
+            reopened._append(EventKind.LAYER1_UNIT, LATER_UNIT_IRI, LATER_UNIT_BYTES)
+        with pytest.raises(ChainIntegrityError):
+            reopened._erase([UNIT_IRI], ErasureReason.PRIVACY, act, USER_IRI)
+        assert reopened.verify() == VerifyResult(ok=False, first_bad_seq=1, reason=REASON_MALFORMED_ROW)
