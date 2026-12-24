@@ -7,12 +7,20 @@ from typing import NamedTuple
 import rdflib
 from rdflib import Namespace
 
+from tests.store.support import ONTOLOGY_SHA256, opaque_iri, record_check
 from vartari.ontology import ONTOLOGY_DIR
+from vartari.store.chain import EventKind, Verdict
+from vartari.store.store import Store
 
 OM = Namespace("https://w3id.org/vartari/ontology#")
 PROV = Namespace("http://www.w3.org/ns/prov#")
 EX = Namespace("https://w3id.org/vartari/example#")
 EXPECTED_DL_CONTROLS = 101
+
+
+def nt_bytes(graph: rdflib.Graph) -> bytes:
+    text = graph.serialize(format="nt", encoding="utf-8").decode("utf-8")
+    return "".join(f"{line}\n" for line in sorted(line for line in text.splitlines() if line.strip())).encode()
 
 
 def turtle_graph(text: str) -> rdflib.Graph:
@@ -26,6 +34,19 @@ def turtle_graph(text: str) -> rdflib.Graph:
         "@prefix ctl: <https://w3id.org/vartari/dl-control#> .\n"
     )
     return rdflib.Graph().parse(data=prefixes + text, format="turtle")
+
+
+def seed_accepted(store: Store, name: str, graph: rdflib.Graph) -> str:
+    record_iri = opaque_iri(f"kernel-seed-{name}")
+    store._append(EventKind.ONTOLOGY_ASSERTION, record_iri, nt_bytes(graph))
+    record_check(store, opaque_iri(f"kernel-seed-check-{name}"), record_iri, Verdict.ACCEPTED, ONTOLOGY_SHA256)
+    return record_iri
+
+
+def append_pending(store: Store, name: str, graph: rdflib.Graph) -> str:
+    record_iri = opaque_iri(f"kernel-pending-{name}")
+    store._append(EventKind.ONTOLOGY_ASSERTION, record_iri, nt_bytes(graph))
+    return record_iri
 
 
 class DlControl(NamedTuple):
