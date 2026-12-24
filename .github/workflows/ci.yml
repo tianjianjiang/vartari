@@ -8,19 +8,22 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  check:
+  lint:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    concurrency:
-      group: ${{ github.workflow }}-${{ github.event_name == 'push' && github.sha || github.ref }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
-      - uses: actions/checkout@v7.0.1
+      - &checkout
+        uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
           fetch-depth: 2
-      - uses: astral-sh/setup-uv@v10.4.2
+      - &setup-uv
+        uses: astral-sh/setup-uv@v10.4.2
         with:
           version: 0.14.0
           checksum: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
@@ -40,7 +43,8 @@ jobs:
         run: uvx ruff@0.17.8 check .
       - name: ruff format
         run: uvx ruff@0.17.8 format --check .
-      - name: JDK 21
+      - &jdk
+        name: JDK 21
         run: |
           "$JAVA_HOME_21_X64/bin/java" -version
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
@@ -54,8 +58,32 @@ jobs:
           else
             bash ontology/validate.sh
           fi
+
+  scenarios:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - *checkout
+      - *setup-uv
+      - *jdk
       - name: pytest step scenarios
         run: uv run --no-project python -I .github/tests/pytest_step_scenarios.py
+
+  pytest:
+    needs: scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    env:
+      SHARD_INDEX: ${{ strategy.job-index }}
+      SHARD_COUNT: ${{ strategy.job-total }}
+    steps:
+      - *checkout
+      - *setup-uv
+      - *jdk
       - name: pytest
         run: |
           locks=$(git -c core.quotePath=false ls-files ':(glob)**/uv.lock')
@@ -72,6 +100,7 @@ jobs:
             echo "0 tests: no uv.lock tracked"
             exit 0
           fi
+          plugins=$PWD/.github
           while IFS= read -r lock; do
             project=$(dirname -- "$lock")
             tests=()
@@ -87,5 +116,18 @@ jobs:
             else
               echo "$project: full run, the selector stopped with the message above"
             fi
-            (cd -- "$project" && uv sync --locked && uv run --locked python -m pytest "${tests[@]}") < /dev/null
+            (cd -- "$project" && uv sync --locked && PYTHONPATH="$plugins" uv run --locked python -m pytest -p shard_tests "${tests[@]}") < /dev/null
           done <<< "$locks"
+
+  check:
+    if: always()
+    needs: [lint, scenarios, pytest]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      NEEDS: ${{ toJSON(needs) }}
+    steps:
+      - name: every job succeeded
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'all(.[]; .result == "success")' <<< "$NEEDS"
