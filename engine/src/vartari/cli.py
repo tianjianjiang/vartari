@@ -20,6 +20,9 @@ from vartari.api import (
     resolve_store,
     search,
 )
+from vartari.checkpoint import (
+    validate_and_record,
+)
 from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
 from vartari.kernel.gate import Kernel, KernelError
 from vartari.ontology import OntologyParseError
@@ -94,6 +97,7 @@ def build_parser() -> argparse.ArgumentParser:
     typed.add_argument("sparql")
     inspect = commands.add_parser("audit", parents=[parent], help="chain entries and derived states")
     inspect.add_argument("iri", nargs="?")
+    commands.add_parser("validate", parents=[parent], help="validate the whole accepted view against the shapes")
     return parser
 
 
@@ -154,6 +158,13 @@ def run_audit(args: argparse.Namespace, store_path: Path) -> int:
     return EXIT_OK
 
 
+def run_validate(store_path: Path, open_kernel: KernelOpener) -> int:
+    with open_kernel() as kernel, open_store(store_path, kernel) as store:
+        found = validate_and_record(kernel, store, store_path)
+    emit(found.to_json())
+    return EXIT_OK if found.conforms else EXIT_NOT_ACCEPTED
+
+
 def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -168,6 +179,8 @@ def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open)
             return run_search(args, store_path)
         if args.command == "query":
             return run_query(args, store_path, open_kernel)
+        if args.command == "validate":
+            return run_validate(store_path, open_kernel)
         return run_audit(args, store_path)
     except OntologyParseError as error:
         emit(error.to_json())

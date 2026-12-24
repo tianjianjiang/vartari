@@ -127,6 +127,7 @@ def refusing_kernel() -> AbstractContextManager[Kernel]:
         ["search", "zqxnostore"],
         ["query", "SELECT ?unit WHERE { ?unit ?p ?o }"],
         ["audit"],
+        ["validate"],
     ],
     ids=lambda argv: argv[0],
 )
