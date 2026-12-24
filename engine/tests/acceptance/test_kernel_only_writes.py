@@ -560,6 +560,7 @@ CHECKPOINT_SURFACE = frozenset(
     {
         "candidate_of",
         "checkpoint",
+        "checkpoint_query",
         "compile_block",
         "compile_staged",
         "entry_records",
@@ -570,6 +571,7 @@ CHECKPOINT_SURFACE = frozenset(
         "remint",
         "require_iri",
         "require_zoned_time",
+        "resume",
         "settled",
         "text_blocks",
         "turtle_records",
