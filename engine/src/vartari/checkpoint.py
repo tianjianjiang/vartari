@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import rdflib
-from rdflib import URIRef
+from rdflib import Literal, URIRef
 from rdflib.compare import isomorphic
 
 from vartari import journal
@@ -18,6 +18,7 @@ from vartari.api import (
     compile_read_view,
     held_units,
     query_answers,
+    query_answers_each,
     session_of,
     text_candidate,
     text_unit_graph,
@@ -58,6 +59,17 @@ ANNOTATION_TEMPLATE = """<{record}> a om:DiscourseAnnotation ;
 """
 FULL = "full"
 INCREMENTAL = "incremental"
+USER_UNITS_PREFIXES = "PREFIX om: <https://w3id.org/vartari/ontology#> PREFIX prov: <http://www.w3.org/ns/prov#> "
+USER_UNITS_PATTERN = "?unit om:channel om:userChannel . "
+SESSION_PATTERN = (
+    "?unit om:sourceCoordinates ?coordinates . ?coordinates om:container ?container . "
+    "?container om:containerIdentifier ?identifier . FILTER(?identifier IN ({session}, {session_iri})) "
+)
+USER_UNIT_FILTERS = {
+    "total": "",
+    "no_annotation": "FILTER NOT EXISTS { ?annotation om:annotates ?unit } ",
+    "no_derived_assertion": "FILTER NOT EXISTS { ?assertion a om:Assertion ; prov:wasDerivedFrom ?unit } ",
+}
 
 
 class NoteError(ValueError):
@@ -145,6 +157,7 @@ class CheckpointResult:
     verify: dict[str, object]
     validation: Validation | None
     journal: tuple[Staged, ...]
+    user_units: dict[str, object] | None = None
 
     @property
     def braked(self) -> bool:
@@ -174,6 +187,7 @@ class CheckpointResult:
             "validate": None if self.validation is None else self.validation.to_json(),
             "journal": [entry.to_json() for entry in self.journal],
             "brake": self.braked,
+            "user_units": self.user_units,
         }
 
 
@@ -434,6 +448,27 @@ def verified(store: Store) -> dict[str, object]:
     return {"ok": result.ok, "first_bad_seq": result.first_bad_seq, "reason": result.reason}
 
 
+def _user_unit_query(name: str, session: str | None, root: Path) -> str:
+    scope = ""
+    if session is not None:
+        session_iri = session_of(root, session).iri
+        scope = SESSION_PATTERN.format(session=Literal(session).n3(), session_iri=Literal(session_iri).n3())
+    return f"{USER_UNITS_PREFIXES}SELECT ?unit WHERE {{ {USER_UNITS_PATTERN}{scope}{USER_UNIT_FILTERS[name]}}}"
+
+
+def _user_units(kernel: Kernel, store: Store, root: Path, sessions: Sequence[str] | None) -> dict[str, object]:
+    scopes = (None, *(sessions or ()))
+    asked = [(scope, name) for scope in scopes for name in USER_UNIT_FILTERS]
+    found = query_answers_each(kernel, store, (_user_unit_query(name, scope, root) for scope, name in asked))
+    counted: dict[str | None, dict[str, int]] = {scope: {} for scope in scopes}
+    for (scope, name), answers in zip(asked, found, strict=True):
+        counted[scope][name] = len(answers.rows)
+    totals: dict[str, object] = dict(counted[None])
+    if sessions is not None:
+        totals["sessions"] = [{"container_identifier": session, **counted[session]} for session in sessions]
+    return totals
+
+
 def checkpoint(
     kernel: Kernel,
     store: Store,
@@ -443,6 +478,7 @@ def checkpoint(
     root: Path,
     session_id: str,
     limit_s: float = DEFAULT_COMPILE_LIMIT_S,
+    sessions: Sequence[str] | None = None,
 ) -> CheckpointResult:
     before = verified(store)
     if not before["ok"]:
@@ -459,6 +495,7 @@ def checkpoint(
         verified(store),
         validation,
         tuple(journal.staged_entries(store_path)),
+        _user_units(kernel, store, root, sessions),
     )
 
 
