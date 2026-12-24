@@ -1,9 +1,12 @@
 import hashlib
+import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 import tempfile
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -11,7 +14,9 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
 PYTEST_STEP = "pytest"
 ONTOLOGY_STEP = "ontology validate"
+CHECK_STEP = "every job succeeded"
 SELECTOR = ".github/select_affected_tests.py"
+SHARD_PLUGIN = ".github/shard_tests.py"
 HIDDEN_READS = ".github/hidden_reads.json"
 VALIDATION_TEST = "tests/acceptance/test_validate_reads_engine_tbox.py"
 
@@ -68,6 +73,18 @@ VALIDATE_SCRIPT = {"ontology/validate.sh": "echo validated\n"}
 ONTOLOGY_SKIPPED = (
     "skipped: the pull request changes no file under ontology/ or .github/"
 )
+
+
+def shard(index: int, count: int) -> dict[str, str]:
+    return {"SHARD_INDEX": str(index), "SHARD_COUNT": str(count)}
+
+
+def needs(**results: str) -> dict[str, str]:
+    return {
+        "NEEDS": json.dumps(
+            {job: {"result": result} for job, result in results.items()}
+        )
+    }
 
 
 @dataclass
@@ -712,6 +729,101 @@ SCENARIOS = [
         expected_output="1 failed",
     ),
     Scenario(
+        name="the first of two shards runs the first test of a file",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": "def test_a():\n    assert True\n\n\ndef test_b():\n    assert False\n",
+        },
+        locked_projects=("engine",),
+        step_environment=shard(0, 2),
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="the second of two shards runs the second test of the same file",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": "def test_a():\n    assert True\n\n\ndef test_b():\n    assert False\n",
+        },
+        locked_projects=("engine",),
+        step_environment=shard(1, 2),
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="a shard with no test",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        step_environment=shard(1, 2),
+        expected_exit=0,
+        expected_output="1 deselected",
+    ),
+    Scenario(
+        name="a project whose own options deselect every test, in a shard",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML
+            + '[tool.pytest.ini_options]\naddopts = "-k nothing"\n',
+            "engine/tests/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        step_environment=shard(0, 2),
+        expected_exit=5,
+        expected_output="1 deselected",
+    ),
+    Scenario(
+        name="a shard index that is not below the shard count",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML,
+            "engine/tests/test_sample.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        step_environment=shard(2, 2),
+        expected_exit=4,
+        expected_output="shard index 2 is not below 2",
+    ),
+    Scenario(
+        name="a shard with no test of the first project, then a failing project",
+        files={
+            "a/pyproject.toml": PROJECT_TOML,
+            "a/test_a.py": PASSING_TEST,
+            "b/pyproject.toml": PROJECT_TOML,
+            "b/test_a.py": PASSING_TEST,
+            "b/test_b.py": FAILING_TEST,
+        },
+        locked_projects=("a", "b"),
+        step_environment=shard(1, 2),
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="a project with a lock and no test, in the last shard",
+        files={"engine/pyproject.toml": PROJECT_TOML},
+        locked_projects=("engine",),
+        step_environment=shard(1, 2),
+        expected_exit=5,
+        expected_output="no tests ran",
+    ),
+    Scenario(
+        name="a selection is split over the shards",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/tests/test_a_unrelated.py": FAILING_TEST,
+            "engine/tests/test_b.py": FAILING_TEST,
+            "engine/tests/test_c.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/tests/test_b.py": "VALUE = 1\n",
+            "engine/tests/test_c.py": "VALUE = 1\n",
+        },
+        step_environment={**PULL_REQUEST, **shard(1, 2)},
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
         name="a pull request that changes nothing under ontology/ or .github/",
         step=ONTOLOGY_STEP,
         files=VALIDATE_SCRIPT,
@@ -779,6 +891,41 @@ SCENARIOS = [
         step=ONTOLOGY_STEP,
         files={"ontology/validate.sh": "exit 1\n"},
         expected_exit=1,
+    ),
+    Scenario(
+        name="every job succeeded",
+        step=CHECK_STEP,
+        step_environment=needs(lint="success", scenarios="success", pytest="success"),
+        expected_exit=0,
+        expected_output="pytest: success",
+    ),
+    Scenario(
+        name="a job failed",
+        step=CHECK_STEP,
+        step_environment=needs(lint="success", scenarios="success", pytest="failure"),
+        expected_exit=1,
+        expected_output="pytest: failure",
+    ),
+    Scenario(
+        name="a job was cancelled",
+        step=CHECK_STEP,
+        step_environment=needs(lint="cancelled", scenarios="success", pytest="success"),
+        expected_exit=1,
+        expected_output="lint: cancelled",
+    ),
+    Scenario(
+        name="a job was skipped because the scenarios failed",
+        step=CHECK_STEP,
+        step_environment=needs(lint="success", scenarios="failure", pytest="skipped"),
+        expected_exit=1,
+        expected_output="pytest: skipped",
+    ),
+    Scenario(
+        name="a job was skipped and no job failed",
+        step=CHECK_STEP,
+        step_environment=needs(lint="success", scenarios="success", pytest="skipped"),
+        expected_exit=1,
+        expected_output="pytest: skipped",
     ),
     Scenario(
         name="git fails",
@@ -906,7 +1053,13 @@ def build_repository(
     )
     if scenario.own_tree:
         copy_own_tree(repository, environment)
-    write_files(repository, {SELECTOR: (REPOSITORY_ROOT / SELECTOR).read_text("utf-8")})
+    write_files(
+        repository,
+        {
+            name: (REPOSITORY_ROOT / name).read_text("utf-8")
+            for name in (SELECTOR, SHARD_PLUGIN)
+        },
+    )
     if not scenario.own_tree:
         write_files(repository, {HIDDEN_READS: "{}"})
     write_files(repository, scenario.files)
@@ -968,14 +1121,69 @@ def run_step(step_file: Path, repository: Path, environment: dict[str, str]):
     )
 
 
+def matrix_shard_count(workflow: Path) -> int:
+    shards = re.search(
+        r"^ +shard: \[(.+)\]$", workflow.read_text(encoding="utf-8"), re.MULTILINE
+    )
+    if shards is None:
+        raise SystemExit(f"no shard matrix found in {workflow}")
+    return len(shards[1].split(","))
+
+
+def collected_tests(output: str) -> Counter[str]:
+    return Counter(re.findall(r"^\S+\.py::.+$", output, re.MULTILINE))
+
+
+def problem_of_the_shards(
+    step_file: Path, repository: Path, environment: dict[str, str], count: int
+) -> str | None:
+    build_repository(
+        Scenario(name="", expected_exit=0, own_tree=True), repository, environment
+    )
+    in_shards: Counter[str] = Counter()
+    for index in range(count):
+        result = run_step(
+            step_file,
+            repository,
+            {**environment, **COLLECT_ONLY, **shard(index, count)},
+        )
+        if result.returncode != 0:
+            return f"shard {index + 1} exited {result.returncode}:\n{result.stdout}"
+        in_shards += collected_tests(result.stdout)
+    without_shards: Counter[str] = Counter()
+    for lock in sorted(repository.glob("**/uv.lock")):
+        without_shards += collected_tests(
+            subprocess.run(
+                ["uv", "run", "--locked", "python", "-m", "pytest"],
+                cwd=lock.parent,
+                env={**environment, **COLLECT_ONLY},
+                check=True,
+                stdout=subprocess.PIPE,
+                text=True,
+            ).stdout
+        )
+    print(f"{without_shards.total()} tests collected without shards")
+    if not without_shards:
+        return "nothing collected without shards"
+    missing = sorted(without_shards - in_shards)
+    surplus = sorted(in_shards - without_shards)
+    if missing or surplus:
+        return (
+            f"in no shard: {missing[:5]}, in two shards or not collected: {surplus[:5]}"
+        )
+    return None
+
+
 def main() -> int:
     workflow = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_WORKFLOW
     steps = {
-        name: read_step_script(workflow, name) for name in (PYTEST_STEP, ONTOLOGY_STEP)
+        name: read_step_script(workflow, name)
+        for name in (PYTEST_STEP, ONTOLOGY_STEP, CHECK_STEP)
     }
     for name, step in steps.items():
         digest = hashlib.sha256(step.encode()).hexdigest()
         print(f"step {name!r} from {workflow}, sha256 {digest}")
+    shard_count = matrix_shard_count(workflow)
     if not SCENARIOS:
         print("no scenarios defined")
         return 1
@@ -1022,8 +1230,20 @@ def main() -> int:
                     print("  the pytest on PATH outside the project ran")
                 for line in result.stdout.splitlines()[-8:]:
                     print(f"  | {line}")
+        shards_problem = problem_of_the_shards(
+            step_files[PYTEST_STEP],
+            Path(scratch) / "shards",
+            isolated_environment(dict(os.environ), temporary),
+            shard_count,
+        )
     print(f"{len(SCENARIOS) - failures} of {len(SCENARIOS)} scenarios passed")
-    return 1 if failures else 0
+    verdict = "FAIL" if shards_problem else "PASS"
+    print(
+        f"{verdict} each test of this repository is in exactly one of {shard_count} shards"
+    )
+    if shards_problem:
+        print(shards_problem)
+    return 1 if failures or shards_problem else 0
 
 
 if __name__ == "__main__":
