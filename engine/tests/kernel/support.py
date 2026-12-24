@@ -9,6 +9,7 @@ from rdflib import Namespace
 
 from vartari.ontology import ONTOLOGY_DIR
 
+OM = Namespace("https://w3id.org/vartari/ontology#")
 PROV = Namespace("http://www.w3.org/ns/prov#")
 EX = Namespace("https://w3id.org/vartari/example#")
 EXPECTED_DL_CONTROLS = 101
