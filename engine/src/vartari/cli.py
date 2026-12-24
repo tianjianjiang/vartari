@@ -1,0 +1,181 @@
+import argparse
+import json
+import os
+import sys
+from collections.abc import Callable
+from contextlib import AbstractContextManager
+from pathlib import Path
+
+from vartari import __version__
+from vartari.api import (
+    CHANNELS,
+    DEFAULT_LIMIT,
+    StoreNotNamedError,
+    audit,
+    open_store,
+    propose_text,
+    propose_turtle,
+    query_answers,
+    repository_root,
+    resolve_store,
+    search,
+)
+from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
+from vartari.kernel.gate import Kernel, KernelError
+from vartari.ontology import OntologyParseError
+from vartari.read import QueryShapeError
+from vartari.store.chain import Verdict
+from vartari.store.store import StoreError, local_now
+
+STDIN_SOURCE = "-"
+EXIT_OK = 0
+EXIT_NOT_ACCEPTED = 1
+EXIT_REFUSED = 2
+EXIT_BRAKE = 3
+REFUSED_ERRORS = (
+    BatchShapeError,
+    UnrelatedCandidateError,
+    KernelError,
+    QueryShapeError,
+    StoreError,
+    StoreNotNamedError,
+    OSError,
+    UnicodeDecodeError,
+)
+
+KernelOpener = Callable[[], AbstractContextManager[Kernel]]
+
+
+class UsageError(ValueError):
+    pass
+
+
+def positive_int(value: str) -> int:
+    number = int(value)
+    if number < 1:
+        raise argparse.ArgumentTypeError(f"must be at least 1, got {number}")
+    return number
+
+
+def store_options() -> argparse.ArgumentParser:
+    parent = argparse.ArgumentParser(add_help=False)
+    parent.add_argument(
+        "--store",
+        default=argparse.SUPPRESS,
+        help="store directory (else $VARTARI_STORE; with neither, the command is refused)",
+    )
+    return parent
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parent = store_options()
+    parser = argparse.ArgumentParser(prog="vartari", description="vartari memory engine.", parents=[parent])
+    parser.add_argument("--version", action="version", version=f"vartari {__version__}")
+    commands = parser.add_subparsers(dest="command")
+    propose = commands.add_parser(
+        "propose_records", parents=[parent], help="propose Turtle records as one batch, or one text unit"
+    )
+    propose.add_argument("source", nargs="?", help="Turtle file, or - for standard input (the default)")
+    propose.add_argument("--text", help="plain text to record as one layer-1 unit instead of Turtle")
+    propose.add_argument("--channel", choices=sorted(CHANNELS), help="channel of the --text unit")
+    propose.add_argument("--session", help="session id of the --text unit (default: a local timestamp)")
+    propose.add_argument(
+        "--responds-to", metavar="UNIT", help="write the --text unit as a confirmation act of this unit IRI"
+    )
+    find = commands.add_parser("search", parents=[parent], help="lexical search over accepted records")
+    find.add_argument("query")
+    find.add_argument("--repo", type=Path, help="keep only records written from this repository")
+    find.add_argument("--limit", type=positive_int, default=DEFAULT_LIMIT)
+    typed = commands.add_parser(
+        "query",
+        parents=[parent],
+        help="typed SPARQL query over accepted records; it selects ?assertion, ?annotation or ?unit",
+    )
+    typed.add_argument("sparql")
+    inspect = commands.add_parser("audit", parents=[parent], help="chain entries and derived states")
+    inspect.add_argument("iri", nargs="?")
+    return parser
+
+
+def emit(payload: dict[str, object]) -> None:
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
+
+
+def read_source(source: str | None) -> str:
+    if source is None or source == STDIN_SOURCE:
+        return sys.stdin.read()
+    return Path(source).read_text(encoding="utf-8")
+
+
+def require_text_options(args: argparse.Namespace) -> None:
+    if args.text is None:
+        if getattr(args, "observed_at", None) is not None:
+            raise UsageError("--observed-at applies only with --text")
+        if args.channel is not None or args.session is not None or args.responds_to is not None:
+            raise UsageError("--channel, --session and --responds-to apply only with --text")
+        return
+    if args.channel is None:
+        raise UsageError("--text needs --channel model, tool or user")
+    if args.source is not None:
+        raise UsageError("give either --text or a Turtle source, not both")
+
+
+def run_propose(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
+    require_text_options(args)
+    data = None if args.text is not None else read_source(args.source)
+    with open_kernel() as kernel, open_store(store_path, kernel) as store:
+        if args.text is not None:
+            root = repository_root(Path.cwd())
+            session = args.session or local_now()
+            result = propose_text(kernel, store, args.text, args.channel, root, session, args.responds_to)
+        else:
+            result = propose_turtle(kernel, store, data or "")
+    emit(result.to_json())
+    return EXIT_OK if result.verdict is Verdict.ACCEPTED else EXIT_NOT_ACCEPTED
+
+
+def run_search(args: argparse.Namespace, store_path: Path) -> int:
+    with open_store(store_path) as store:
+        hits = search(store, args.query, args.limit, args.repo)
+    emit({"query": args.query, "hits": hits})
+    return EXIT_OK
+
+
+def run_query(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
+    with open_kernel() as kernel, open_store(store_path, kernel) as store:
+        answered = query_answers(kernel, store, args.sparql)
+    emit({answered.key: answered.rows})
+    return EXIT_OK
+
+
+def run_audit(args: argparse.Namespace, store_path: Path) -> int:
+    with open_store(store_path) as store:
+        emit(audit(store, args.iri))
+    return EXIT_OK
+
+
+def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return EXIT_OK
+    try:
+        store_path = resolve_store(getattr(args, "store", None), os.environ)
+        if args.command == "propose_records":
+            return run_propose(args, store_path, open_kernel)
+        if args.command == "search":
+            return run_search(args, store_path)
+        if args.command == "query":
+            return run_query(args, store_path, open_kernel)
+        return run_audit(args, store_path)
+    except OntologyParseError as error:
+        emit(error.to_json())
+        return EXIT_BRAKE
+    except (UsageError, *REFUSED_ERRORS) as error:
+        emit({"error": str(error)})
+        return EXIT_REFUSED
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
