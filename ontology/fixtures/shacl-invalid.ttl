@@ -8,6 +8,7 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix schema: <https://schema.org/> .
+@prefix forge: <https://forgefed.org/ns#> .
 
 ex:bad_record_no_channel a om:DiscourseRecord ;
     om:contentAddress "sha256:ce8dbcef996c5cab3b498182cf010ec7382206a2e89d9cab26e8072faa11c5e9" ; om:ingestionTime "2026-10-18T10:00:00+09:00"^^xsd:dateTime ;
@@ -984,3 +985,13 @@ ex:bad_reference_without_fidelity a om:RetractionInterpretation ;
     om:channel om:modelChannel ;
     om:contentAddress "sha256:ce8dbcef996c5cab3b498182cf010ec7382206a2e89d9cab26e8072faa11c5e9" ; om:ingestionTime "2026-10-18T10:00:00+09:00"^^xsd:dateTime ;
     prov:wasGeneratedBy ex:retractCall .
+
+ex:branch_not_a_location a forge:Branch .
+
+ex:bad_situation_at_branch_not_a_location a om:RelationshipSituation ;
+    om:relationshipType prov:atLocation ; om:relationshipSubject ex:user ; om:relationshipObject ex:branch_not_a_location ;
+    prov:wasDerivedFrom ex:unit_lives .
+
+ex:bad_situation_place_at_location a om:RelationshipSituation ;
+    om:relationshipType prov:atLocation ; om:relationshipSubject ex:lisbon ; om:relationshipObject ex:notes_branch ;
+    prov:wasDerivedFrom ex:unit_lives .
