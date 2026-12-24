@@ -8,6 +8,7 @@ dependencies = [
     "pyparsing==3.3.3",
     "pyshacl==0.40.1",
     "owlready2==0.51",
+    "dbos==3.8.0",
 ]
 
 [project.scripts]
