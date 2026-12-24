@@ -21,7 +21,9 @@ from vartari.api import (
     search,
 )
 from vartari.checkpoint import (
+    DEFAULT_COMPILE_LIMIT_S,
     NoteError,
+    checkpoint,
     note_text,
     note_turtle,
     validate_and_record,
@@ -103,7 +105,9 @@ def build_parser() -> argparse.ArgumentParser:
     inspect = commands.add_parser("audit", parents=[parent], help="chain entries and derived states")
     inspect.add_argument("iri", nargs="?")
     commands.add_parser("validate", parents=[parent], help="validate the whole accepted view against the shapes")
-    note = commands.add_parser("note", parents=[parent], help="stage one text unit or one Turtle block in the journal")
+    note = commands.add_parser(
+        "note", parents=[parent], help="stage one text unit or one Turtle block for the next checkpoint"
+    )
     note.add_argument("source", nargs="?", help="Turtle file, or - for standard input (the default)")
     note.add_argument("--text", help="plain text to stage as one layer-1 unit instead of Turtle")
     note.add_argument("--channel", choices=sorted(CHANNELS), help="channel of the --text unit")
@@ -112,6 +116,15 @@ def build_parser() -> argparse.ArgumentParser:
     note.add_argument(
         "--observed-at", metavar="TIME", help="observation time of the original turn (ISO 8601 with offset)"
     )
+    compiled = commands.add_parser(
+        "checkpoint",
+        parents=[parent],
+        help="compile every staged note through the gate, write the checkpoint body, then verify and validate",
+    )
+    compiled.add_argument("--label", required=True)
+    compiled.add_argument("--body", help="file holding the checkpoint body, or - for standard input")
+    compiled.add_argument("--session", help="session id of the checkpoint unit (default: a local timestamp)")
+    compiled.add_argument("--time-limit", type=float, default=DEFAULT_COMPILE_LIMIT_S, help="seconds per block")
     return parser
 
 
@@ -186,6 +199,19 @@ def run_note(args: argparse.Namespace, store_path: Path) -> int:
     return EXIT_OK
 
 
+def run_checkpoint(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
+    body = None if args.body is None else read_source(args.body)
+    root = repository_root(Path.cwd())
+    with open_kernel() as kernel, open_store(store_path, kernel) as store:
+        result = checkpoint(
+            kernel, store, store_path, args.label, body, root, args.session or local_now(), args.time_limit
+        )
+    emit(result.to_json())
+    if result.braked:
+        return EXIT_BRAKE
+    return EXIT_OK if result.compiled else EXIT_NOT_ACCEPTED
+
+
 def run_validate(store_path: Path, open_kernel: KernelOpener) -> int:
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
         found = validate_and_record(kernel, store, store_path)
@@ -211,6 +237,8 @@ def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open)
             return run_validate(store_path, open_kernel)
         if args.command == "note":
             return run_note(args, store_path)
+        if args.command == "checkpoint":
+            return run_checkpoint(args, store_path, open_kernel)
         return run_audit(args, store_path)
     except OntologyParseError as error:
         emit(error.to_json())
