@@ -20,6 +20,7 @@ from vartari.api import (
     repository_root,
     resolve_store,
     search,
+    verify_json,
 )
 from vartari.checkpoint import (
     DEFAULT_COMPILE_LIMIT_S,
@@ -32,6 +33,7 @@ from vartari.checkpoint import (
     unstage_entry,
     validate_and_record,
 )
+from vartari.export import export_store
 from vartari.ingest import write_source
 from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
 from vartari.kernel.gate import Kernel, KernelError
@@ -110,6 +112,18 @@ def build_parser() -> argparse.ArgumentParser:
     typed.add_argument("sparql")
     inspect = commands.add_parser("audit", parents=[parent], help="chain entries and derived states")
     inspect.add_argument("iri", nargs="?")
+    exported = commands.add_parser(
+        "export",
+        parents=[parent],
+        help="write the accepted records and every chain entry naming them to a new JSON file",
+        description=(
+            "Write the accepted records and every chain entry naming them to a new JSON file. "
+            "The file is not a backup: it holds accepted records and their chain entries only, "
+            "not held, pending, rejected or retracted records and not the full chain, "
+            "and it cannot restore a store. Back up the store directory with cp -R."
+        ),
+    )
+    exported.add_argument("target", type=Path, help="file to create; an existing file is never overwritten")
     commands.add_parser("validate", parents=[parent], help="validate the whole accepted view against the shapes")
     note = commands.add_parser(
         "note", parents=[parent], help="stage one text unit or one Turtle block for the next checkpoint"
@@ -213,6 +227,15 @@ def run_audit(args: argparse.Namespace, store_path: Path) -> int:
     return EXIT_OK
 
 
+def run_export(args: argparse.Namespace, store_path: Path) -> int:
+    verified, summary = export_store(store_path, args.target)
+    if summary is None:
+        emit({"error": "the chain does not verify; nothing was written", "verify": verify_json(verified)})
+        return EXIT_BRAKE
+    emit(summary)
+    return EXIT_OK
+
+
 def require_annotation_options(args: argparse.Namespace) -> bool:
     asked = args.annotates is not None or args.act is not None or args.model is not None
     if not asked:
@@ -296,6 +319,8 @@ def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open)
             return run_search(args, store_path)
         if args.command == "query":
             return run_query(args, store_path, open_kernel)
+        if args.command == "export":
+            return run_export(args, store_path)
         if args.command == "validate":
             return run_validate(store_path, open_kernel)
         if args.command == "note":
