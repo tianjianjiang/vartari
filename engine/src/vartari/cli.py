@@ -7,6 +7,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 from vartari import __version__
+from vartari.adapters import SourceError, claude_code
 from vartari.api import (
     CHANNELS,
     DEFAULT_LIMIT,
@@ -31,6 +32,7 @@ from vartari.checkpoint import (
     unstage_entry,
     validate_and_record,
 )
+from vartari.ingest import write_source
 from vartari.kernel.batch import BatchShapeError, UnrelatedCandidateError
 from vartari.kernel.gate import Kernel, KernelError
 from vartari.kernel.tbox import tbox_facts
@@ -46,6 +48,7 @@ EXIT_REFUSED = 2
 EXIT_BRAKE = 3
 REFUSED_ERRORS = (
     NoteError,
+    SourceError,
     BatchShapeError,
     UnrelatedCandidateError,
     KernelError,
@@ -142,6 +145,9 @@ def build_parser() -> argparse.ArgumentParser:
     compiled.add_argument("--body", help="file holding the checkpoint body, or - for standard input")
     compiled.add_argument("--session", help="session id of the checkpoint unit (default: a local timestamp)")
     compiled.add_argument("--time-limit", type=float, default=DEFAULT_COMPILE_LIMIT_S, help="seconds per block")
+    compiled.add_argument(
+        "--source", type=Path, help="session transcript whose units are ingested first, in their own transaction"
+    )
     resumed = commands.add_parser(
         "resume", parents=[parent], help="the checkpoints under a label, newest first, and the staged notes"
     )
@@ -250,11 +256,13 @@ def run_note(args: argparse.Namespace, store_path: Path) -> int:
 def run_checkpoint(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
     body = None if args.body is None else read_source(args.body)
     root = repository_root(Path.cwd())
+    source = None if args.source is None else claude_code.read(args.source)
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
+        ingested = None if source is None else write_source(store, source, root)
         result = checkpoint(
             kernel, store, store_path, args.label, body, root, args.session or local_now(), args.time_limit
         )
-    emit(result.to_json())
+    emit({**result.to_json(), "ingested": None if ingested is None else ingested.to_json()})
     if result.braked:
         return EXIT_BRAKE
     return EXIT_OK if result.compiled else EXIT_NOT_ACCEPTED
