@@ -9,6 +9,7 @@ from tests.store.support import (
     confirm,
     files_under,
     opaque_iri,
+    query_index,
 )
 from vartari.hashing import sha256_hex
 from vartari.store.chain import ErasureReason, EventKind
@@ -85,6 +86,22 @@ def test_should_erase_an_annotation_with_its_source_when_the_annotation_quotes_t
     assert store.content(str(annotation.content_sha256)) is None
     assert store.state(confirmation).state is RecordState.PENDING
     assert store.verify().ok is True
+
+
+def test_should_leave_no_byte_of_the_quoted_sentence_in_the_files_of_the_store_when_its_unit_is_erased(
+    store: Store,
+) -> None:
+    confirmation = confirm(store)
+    store._append(EventKind.LAYER1_UNIT, SOURCE_IRI, SOURCE_BYTES)
+    store._append(EventKind.ANNOTATION, ANNOTATION_IRI, annotation_body(QUOTED_SENTENCE), refs=(SOURCE_IRI,))
+    assert query_index(store.root, "SELECT o FROM triples WHERE record_iri = ?", (ANNOTATION_IRI,)) == [
+        (f'"{QUOTED_SENTENCE}"',)
+    ]
+    assert needle_holders(store, QUOTED_SENTENCE)
+    store._erase([SOURCE_IRI], ErasureReason.PRIVACY, confirmation, USER_IRI)
+    assert query_index(store.root, "SELECT COUNT(*) FROM triples WHERE record_iri = ?", (ANNOTATION_IRI,)) == [(0,)]
+    assert needle_holders(store, QUOTED_SENTENCE) == []
+    assert needle_holders(store, QUOTE_NEEDLE) == []
 
 
 def test_should_erase_another_unit_when_it_reproduces_the_erased_passage(store: Store) -> None:
@@ -249,3 +266,17 @@ def test_should_decode_a_megabyte_of_nested_percent_encoding_in_under_a_second()
     started = time.monotonic()
     shares_window(passage_windows(["an unrelated erased passage of some length"]), nested)
     assert time.monotonic() - started < 1.0
+
+
+def test_should_leave_no_byte_of_the_percent_encoded_passage_in_any_file_when_its_unit_is_erased(
+    store: Store,
+) -> None:
+    annotation = f"<{ANNOTATION_IRI}> <urn:vartari-test:quotes> <{PERCENT_ENCODED_IRI}> .\n".encode()
+    confirmation = confirm(store)
+    store._append(EventKind.LAYER1_UNIT, SOURCE_IRI, SOURCE_BYTES)
+    store._append(EventKind.ANNOTATION, ANNOTATION_IRI, annotation, refs=(SOURCE_IRI,))
+    assert needle_holders(store, PERCENT_ENCODED_IRI)
+    store._erase([SOURCE_IRI], ErasureReason.PRIVACY, confirmation, USER_IRI)
+    assert query_index(store.root, "SELECT COUNT(*) FROM triples WHERE record_iri = ?", (ANNOTATION_IRI,)) == [(0,)]
+    assert needle_holders(store, PERCENT_ENCODED_IRI) == []
+    assert needle_holders(store, QUOTE_NEEDLE) == []

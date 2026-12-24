@@ -40,6 +40,20 @@ def test_should_commit_every_entry_of_a_batch_together(store: Store) -> None:
     assert not (store.root / HEAD_INTENT_NAME).exists()
 
 
+def test_should_write_none_of_a_batch_when_it_fails_between_two_entries(store_root: Path) -> None:
+    with open_store(store_root) as store:
+        with pytest.raises(InjectedCrashError), store.batch():
+            store._append(EventKind.LAYER1_UNIT, UNIT_IRI, UNIT_BYTES)
+            raise InjectedCrashError
+        assert store.entries() == []
+        assert store.lexical("code word", 10) == []
+        store._append(EventKind.LAYER1_UNIT, UNIT_IRI, UNIT_BYTES)
+        assert store.verify().ok
+    with open_store(store_root) as reopened:
+        assert [entry.record_iri for entry in reopened.entries()] == [UNIT_IRI]
+        assert reopened.verify().ok
+
+
 def test_should_refresh_the_anchor_when_a_crash_hits_after_a_batch_commit(
     store_root: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

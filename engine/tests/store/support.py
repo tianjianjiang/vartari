@@ -12,10 +12,11 @@ from vartari.ontology import ontology_hash
 from vartari.store.chain import ChainEntry, EventKind, Verdict, check_result_draft
 from vartari.store.closure import ClosureChange, ClosureLookup, IdentityClosure
 from vartari.store.index import NOTHING_APPLIED_SEQ, ContentReader
-from vartari.store.ledger import LEDGER_NAME
+from vartari.store.ledger import HEAD_ANCHOR_NAME, LEDGER_NAME
 from vartari.store.ntriples import Triple
-from vartari.store.states import SEARCHABLE_STATES, RecordState
-from vartari.store.store import DEFAULT_BUSY_TIMEOUT_MS, Store, prepared_body
+from vartari.store.sqlite_index import INDEX_NAME, SqliteIndex
+from vartari.store.states import SEARCHABLE_STATES, DerivedState, RecordState
+from vartari.store.store import DEFAULT_BUSY_TIMEOUT_MS, LOCK_NAME, Store, prepared_body
 
 TEST_OFFSET = timezone(timedelta(hours=9))
 CLOCK_START = datetime(2026, 10, 23, 9, 0, 0, tzinfo=TEST_OFFSET)
@@ -49,6 +50,9 @@ SKOLEM_ASSERTION_BYTES = (
 BLANK_ASSERTION_BYTES = (
     f'<{ASSERTION_IRI}> <urn:vartari-test:hasName> _:n0 .\n_:n0 <urn:vartari-test:label> "{SKOLEM_NEEDLE}" .\n'
 ).encode()
+LEDGER_FILE_NAMES = frozenset({LEDGER_NAME, f"{LEDGER_NAME}-wal", f"{LEDGER_NAME}-shm", HEAD_ANCHOR_NAME})
+STORE_FILE_NAMES = LEDGER_FILE_NAMES | {LOCK_NAME, INDEX_NAME, f"{INDEX_NAME}-wal", f"{INDEX_NAME}-shm"}
+INDEX_FILE_NAMES = frozenset({INDEX_NAME, f"{INDEX_NAME}-wal", f"{INDEX_NAME}-shm"})
 
 
 class TickingClock:
@@ -66,7 +70,7 @@ class PopulatedStore:
 
 
 def open_store(root: Path, busy_timeout_ms: int = DEFAULT_BUSY_TIMEOUT_MS) -> Store:
-    return Store.open(root, USER_IRI, NullIndex, clock=TickingClock(), busy_timeout_ms=busy_timeout_ms)
+    return Store.open(root, USER_IRI, clock=TickingClock(), busy_timeout_ms=busy_timeout_ms)
 
 
 def open_ledger_only_store(root: Path) -> Store:
@@ -81,6 +85,18 @@ def confirm(store: Store, iri: str = CONFIRMATION_IRI) -> str:
     if not store._ledger.has_record(iri):
         store._append(EventKind.LAYER1_UNIT, iri, confirmation_bytes(iri))
     return iri
+
+
+def index_path(root: Path) -> Path:
+    return root / INDEX_NAME
+
+
+def query_index(root: Path, statement: str, parameters: tuple[object, ...] = ()) -> list[tuple[object, ...]]:
+    connection = sqlite3.connect(index_path(root))
+    try:
+        return connection.execute(statement, parameters).fetchall()
+    finally:
+        connection.close()
 
 
 def ledger_path(root: Path) -> Path:
@@ -185,3 +201,8 @@ class NullIndex:
 
     def close(self) -> None:
         return None
+
+
+def cached_states(index: SqliteIndex) -> dict[str, DerivedState]:
+    rows = index.connection.execute("SELECT record_iri, state, accepted_at FROM record_states ORDER BY record_iri")
+    return {iri: DerivedState(state=RecordState(state), accepted_at=accepted_at) for iri, state, accepted_at in rows}

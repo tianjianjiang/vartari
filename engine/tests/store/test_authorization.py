@@ -1,3 +1,6 @@
+from collections.abc import Callable
+from pathlib import Path
+
 import pytest
 
 from tests.store.support import (
@@ -20,6 +23,7 @@ from vartari.store.store import (
     ErasureRefusedError,
     RetractionRefusedError,
     Store,
+    StoreError,
     UnknownRecordError,
 )
 
@@ -32,6 +36,14 @@ def append_unit_and_annotation(store: Store) -> None:
     store._append(EventKind.LAYER1_UNIT, UNIT_IRI, UNIT_BYTES)
     store._append(EventKind.ANNOTATION, ANNOTATION_IRI, ANNOTATION_BYTES, refs=(UNIT_IRI,))
     record_check(store, CHECK_IRI, ANNOTATION_IRI, Verdict.ACCEPTED, ONTOLOGY_SHA256)
+
+
+def test_should_require_a_user_iri_when_the_store_opens(store_root: Path) -> None:
+    opener: Callable[..., Store] = Store.open
+    with pytest.raises(TypeError):
+        opener(store_root)
+    with pytest.raises(StoreError):
+        Store.open(store_root, "not an iri")
 
 
 @pytest.mark.parametrize(
