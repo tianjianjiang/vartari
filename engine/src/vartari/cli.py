@@ -174,6 +174,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="propose each held unit's bytes as a new unit through the gate; bytes already accepted are skipped",
     )
     reingested.add_argument("--time-limit", type=float, default=DEFAULT_COMPILE_LIMIT_S, help="seconds per unit")
+    replayed = commands.add_parser(
+        "replay",
+        parents=[parent],
+        help="run a replay plan of ingest, stage and compile steps as a durable workflow that resumes after a crash",
+    )
+    replayed.add_argument("plan", type=Path, nargs="?", help="JSON plan file listing the steps")
+    replayed.add_argument(
+        "--status", action="store_true", help="list the replay workflows of the store and their steps' states"
+    )
     return parser
 
 
@@ -321,6 +330,28 @@ def run_validate(store_path: Path, open_kernel: KernelOpener) -> int:
     return EXIT_OK if found.conforms else EXIT_NOT_ACCEPTED
 
 
+def run_replay(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
+    from vartari import replay
+
+    if args.status:
+        if args.plan is not None:
+            raise UsageError("--status lists every replay workflow; give no plan with it")
+        emit(replay.status(store_path))
+        return EXIT_OK
+    if args.plan is None:
+        raise UsageError("replay needs a plan file, or --status")
+    try:
+        result = replay.run(args.plan, store_path, repository_root(Path.cwd()), open_kernel)
+    except replay.ReplayError as error:
+        emit({"error": str(error)})
+        return EXIT_REFUSED
+    emit(result)
+    if result["status"] == replay.SUCCESS:
+        return EXIT_OK
+    error = result["error"] or {}
+    return EXIT_BRAKE if error.get("type") == replay.BrakeStepError.__name__ else EXIT_NOT_ACCEPTED
+
+
 def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
@@ -347,6 +378,8 @@ def main(argv: list[str] | None = None, open_kernel: KernelOpener = Kernel.open)
             return run_resume(args, store_path, open_kernel)
         if args.command == "reingest":
             return run_reingest(args, store_path, open_kernel)
+        if args.command == "replay":
+            return run_replay(args, store_path, open_kernel)
         return run_audit(args, store_path)
     except OntologyParseError as error:
         emit(error.to_json())
