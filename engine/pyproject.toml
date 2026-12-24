@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 license = "MIT"
 dependencies = [
     "rdflib==7.6.0",
+    "pyparsing==3.3.3",
     "pyshacl==0.40.1",
     "owlready2==0.51",
 ]
