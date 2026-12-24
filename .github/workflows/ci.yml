@@ -46,7 +46,14 @@ jobs:
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: ontology validate
-        run: bash ontology/validate.sh
+        run: |
+          if [ "${GITHUB_EVENT_NAME:-}" = pull_request ] \
+            && git rev-parse --quiet --verify HEAD^2 > /dev/null \
+            && git diff --quiet HEAD^1 HEAD -- ontology .github; then
+            echo "skipped: the pull request changes no file under ontology/ or .github/"
+          else
+            bash ontology/validate.sh
+          fi
       - name: pytest step scenarios
         run: uv run --no-project python -I .github/tests/pytest_step_scenarios.py
       - name: pytest
