@@ -576,6 +576,7 @@ CHECKPOINT_SURFACE = frozenset(
         "settled",
         "text_blocks",
         "turtle_records",
+        "unstage_entry",
         "validate_and_record",
         "validated",
         "validation_record",
