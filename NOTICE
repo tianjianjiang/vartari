@@ -48,11 +48,15 @@ Harry Bunt, The Semantics of Dialogue Acts, IWCS 2011
 
 Dependencies under the GNU Lesser General Public License
 
-The engine depends on owlready2, which is licensed under the GNU Lesser
-General Public License, version 3 or any later version. This repository holds
-no copy of it. Whoever installs the engine installs it from the Python
-Package Index. owlready2 carries the HermiT reasoner, and also the Pellet
-reasoner under its own licence file, which the engine does not call.
+The engine depends on three packages that are licensed under the GNU Lesser
+General Public License: owlready2 under version 3 or any later version,
+psycopg and psycopg-binary under version 3 only. This repository holds no
+copy of them.
+Whoever installs the engine installs them from the Python Package Index:
+owlready2, which carries the HermiT reasoner, and psycopg with
+psycopg-binary, which the dependency dbos requires. owlready2 also carries
+the Pellet reasoner under its own licence file, which the engine does not
+call.
 
 W3C Software and Document license, 2015 version
 
