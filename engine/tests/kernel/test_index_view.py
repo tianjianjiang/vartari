@@ -5,14 +5,18 @@ import rdflib
 from rdflib import OWL, RDF, BNode, Literal, URIRef
 
 from tests.kernel.support import (
+    EXAMPLE_PATH,
     OM,
     append_pending,
     nt_bytes,
+    open_kernel_store,
     seed_accepted,
     turtle_graph,
 )
 from tests.store.support import ONTOLOGY_SHA256, opaque_iri, open_store, record_check
+from vartari.kernel.gate import Kernel
 from vartari.kernel.index_view import IndexView, TermCodec, delta_graph, skolem_blank, view_graph
+from vartari.kernel.scopes import ScopeRequest
 from vartari.store.chain import EventKind, Verdict
 from vartari.store.ntriples import SKOLEM_PATH
 
@@ -95,6 +99,35 @@ def test_should_give_the_same_term_back_when_a_term_round_trips_through_the_code
         "<urn:uuid:00000000-0000-4000-8000-000000000000/.well-known/genid/b0>",
     ]
     assert [codec.term(codec.node(term)) for term in terms] == terms
+
+
+@pytest.mark.parametrize("scope", ["khop1", "read_path"])
+def test_should_give_the_same_scope_as_an_in_memory_graph_when_the_store_holds_the_example(
+    stub_kernels: dict[str, Kernel], tmp_path: Path, scope: str
+) -> None:
+    kernel = stub_kernels[scope]
+    example = rdflib.Graph().parse(EXAMPLE_PATH, format="turtle")
+    annotation = URIRef("https://w3id.org/vartari/example#extraction_lives")
+    copy = URIRef(opaque_iri("view-equivalence-copy"))
+    delta_source = rdflib.Graph()
+    for subject, predicate, obj in example.triples((annotation, None, None)):
+        delta_source.add((copy, predicate, obj))
+    with open_kernel_store(tmp_path / "store", kernel) as store:
+        seeded = seed_accepted(store, "example", example)
+        pending = append_pending(store, "copy", delta_source)
+        codec = TermCodec()
+        stored = store.content(store.record_entry(seeded).content_sha256)
+        delta = delta_graph(store.content(store.record_entry(pending).content_sha256), codec)
+        through_view = kernel.extract(store, delta, (pending,), codec)
+    memory = rdflib.Graph()
+    memory += kernel.tbox
+    memory += delta_graph(stored, TermCodec())
+    memory += delta
+    affected = frozenset(kernel._gate.affected_nodes(delta, memory))
+    in_memory = kernel._scope.extract(ScopeRequest(memory, delta, affected))
+    assert through_view.affected == affected
+    assert set(through_view.scope.graph) == set(in_memory.graph)
+    assert len(through_view.scope.graph) > len(delta)
 
 
 def test_should_catch_up_once_per_view_instead_of_once_per_index_read(
