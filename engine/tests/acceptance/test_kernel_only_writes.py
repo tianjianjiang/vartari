@@ -564,6 +564,7 @@ CHECKPOINT_SURFACE = frozenset(
         "compile_block",
         "compile_staged",
         "entry_records",
+        "note_annotations",
         "note_text",
         "note_turtle",
         "on_chain",

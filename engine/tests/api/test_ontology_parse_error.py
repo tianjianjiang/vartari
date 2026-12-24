@@ -93,7 +93,7 @@ def test_should_name_the_shapes_or_rules_file_that_does_not_parse(
     assert {key: found.get(key) for key in ("error", "file", "line")} == expected_error(name, line)
 
 
-@pytest.mark.parametrize("mode", ["turtle"])
+@pytest.mark.parametrize("mode", ["annotation", "turtle"])
 def test_should_brake_a_note_that_reads_the_ontology_when_it_does_not_parse(
     mode: str,
     broken_development: tuple[Path, int],

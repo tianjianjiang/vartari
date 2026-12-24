@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 from collections.abc import Sequence
@@ -41,6 +42,20 @@ CHECKPOINT_CHANNEL = "model"
 IRI_SHAPE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:[^\s<>\"{}|\\^`]+$")
 SPARQL_STRING_UNSAFE = re.compile(r"[\"\\\n\r]")
 VALIDATION_RECORD = "validation.json"
+ACT_NAME = re.compile(r"^[A-Z][A-Za-z]*$")
+ANNOTATION_PREFIXES = """@prefix om: <https://w3id.org/vartari/ontology#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+"""
+ANNOTATION_TEMPLATE = """<{record}> a om:DiscourseAnnotation ;
+    om:annotates <{unit}> ;
+    om:dialogueAct [ a om:{act} ] ;
+    om:dimension om:taskDimension ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:{reading}" ;
+    om:ingestionTime "{now}"^^xsd:dateTime ;
+    prov:wasGeneratedBy [ a om:ModelCall ; om:modelName "{model}" ] .
+"""
 FULL = "full"
 INCREMENTAL = "incremental"
 
@@ -212,6 +227,36 @@ def note_turtle(store_path: Path, data: str, facts: TboxFacts) -> tuple[Staged, 
     records = tuple(record.record_iri for record in split_records(data, facts))
     staged = Staged(iri=new_record_iri(), kind=TURTLE, observed_at=local_now(), body=data)
     return journal.stage(store_path, staged), records
+
+
+def _annotation_turtle(unit: str, acts: Sequence[str], model: str) -> str:
+    require_iri(unit)
+    if not acts:
+        raise NoteError("an annotation needs at least one --act")
+    for act in acts:
+        if not ACT_NAME.match(act):
+            raise NoteError(f"not a communicative-function class name: {act!r}")
+    if not model.strip() or SPARQL_STRING_UNSAFE.search(model):
+        raise NoteError(f"not a model name: {model!r}")
+    now = local_now()
+    blocks = [
+        ANNOTATION_TEMPLATE.format(
+            record=new_record_iri(),
+            unit=unit,
+            act=act,
+            reading=hashlib.sha256(f"{act} {unit}".encode()).hexdigest(),
+            now=now,
+            model=model,
+        )
+        for act in acts
+    ]
+    return ANNOTATION_PREFIXES + "".join(blocks)
+
+
+def note_annotations(
+    store_path: Path, unit: str, acts: Sequence[str], model: str, facts: TboxFacts
+) -> tuple[Staged, tuple[str, ...]]:
+    return note_turtle(store_path, _annotation_turtle(unit, acts, model), facts)
 
 
 def turtle_records(kernel: Kernel, entry: Staged) -> tuple[str, ...]:
