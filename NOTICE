@@ -46,6 +46,14 @@ Harry Bunt, The Semantics of Dialogue Acts, IWCS 2011
   Anthology states for its materials from before 2016
   Quoted in ontology/memory.ttl: om:Inform
 
+Dependencies under the GNU Lesser General Public License
+
+The engine depends on owlready2, which is licensed under the GNU Lesser
+General Public License, version 3 or any later version. This repository holds
+no copy of it. Whoever installs the engine installs it from the Python
+Package Index. owlready2 carries the HermiT reasoner, and also the Pellet
+reasoner under its own licence file, which the engine does not call.
+
 W3C Software and Document license, 2015 version
 
 The text below is the notice that the licence of the W3C Activity
