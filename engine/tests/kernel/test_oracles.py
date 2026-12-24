@@ -101,7 +101,8 @@ def test_should_defer_the_whole_example_as_one_delta_because_it_carries_schema_t
     scope_kernels: dict[str, Kernel],
 ) -> None:
     kernel = scope_kernels["khop1"]
-    reasons = classify_delta(rdflib.Graph().parse(EXAMPLE_PATH, format="turtle"), kernel.facts)
+    example = rdflib.Graph().parse(EXAMPLE_PATH, format="turtle")
+    reasons = classify_delta(example, kernel.facts, example + kernel.tbox)
     assert SCHEMA_CHANGE in reasons and PUNNING_BY_DELTA not in reasons
 
 

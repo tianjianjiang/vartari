@@ -17,6 +17,7 @@ omsh: sh:declare
     [ sh:prefix "time" ; sh:namespace "http://www.w3.org/2006/time#"^^xsd:anyURI ] ,
     [ sh:prefix "rdf" ; sh:namespace "http://www.w3.org/1999/02/22-rdf-syntax-ns#"^^xsd:anyURI ] ,
     [ sh:prefix "rdfs" ; sh:namespace "http://www.w3.org/2000/01/rdf-schema#"^^xsd:anyURI ] ,
+    [ sh:prefix "owl" ; sh:namespace "http://www.w3.org/2002/07/owl#"^^xsd:anyURI ] ,
     [ sh:prefix "skos" ; sh:namespace "http://www.w3.org/2004/02/skos/core#"^^xsd:anyURI ] ,
     [ sh:prefix "prov" ; sh:namespace "http://www.w3.org/ns/prov#"^^xsd:anyURI ] ,
     [ sh:prefix "as" ; sh:namespace "https://www.w3.org/ns/activitystreams#"^^xsd:anyURI ] ,
@@ -381,7 +382,18 @@ omsh:RelationshipSituationShape a sh:NodeShape ;
             SELECT $this ?participant ?type ?expected WHERE {
                 $this om:relationshipType ?type ; om:relationshipSubject ?participant .
                 ?type rdfs:domain ?expected .
+                FILTER (isIRI(?expected))
                 FILTER NOT EXISTS { ?participant rdf:type/rdfs:subClassOf* ?expected }
+            }""" ] ;
+    sh:sparql [
+        sh:prefixes omsh: ;
+        sh:message "relationship subject {?participant} is an instance of no class in the union that is {?type}'s domain; a relation reused from an ontology that states a union of classes as its domain keeps that union (https://www.w3.org/TR/owl2-syntax/#Union_of_Class_Expressions); decision 48" ;
+        sh:select """
+            SELECT $this ?participant ?type WHERE {
+                $this om:relationshipType ?type ; om:relationshipSubject ?participant .
+                ?type rdfs:domain ?union .
+                ?union owl:unionOf ?members .
+                FILTER NOT EXISTS { ?members rdf:rest*/rdf:first ?member . ?participant rdf:type/rdfs:subClassOf* ?member }
             }""" ] ;
     sh:sparql [
         sh:prefixes omsh: ;

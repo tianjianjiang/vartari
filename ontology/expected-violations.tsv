@@ -124,3 +124,5 @@ bad_agent_unlisted_kind	C09 plan:545; E03	AgentShape	om:agentKind In
 bad_annotation_of_organization_unit	P41 W02 C09 plan:497; plan:263; plan:545	DiscourseAnnotationShape	om:annotates Node detail: prov:wasAttributedTo Node
 bad_plain_assertion	P95 plan:671 (an assertion is of a concrete kind, user 2026-10-20)	AssertionShape	- Class
 bad_reference_without_fidelity	P84 plan:561	AnnotationShape	has no interpretation-fidelity assumption recording that the reference relies on it
+bad_situation_at_branch_not_a_location	resume question location; prov:atLocation range (decision 48)	RelationshipSituationShape	relationship object https://w3id.org/vartari/example#branch_not_a_location is not asserted as an instance of http://www.w3.org/ns/prov#atLocation's range http://www.w3.org/ns/prov#Location
+bad_situation_place_at_location	resume question location; prov:atLocation domain (decision 48)	RelationshipSituationShape	relationship subject https://w3id.org/vartari/example#lisbon is an instance of no class in the union that is http://www.w3.org/ns/prov#atLocation's domain

@@ -11,13 +11,16 @@ stays under the licence of its source, listed below, and the MIT License of
 this repository does not replace it.
 
 W3C Provenance Ontology (PROV-O)
-  Source: https://www.w3.org/TR/prov-o/
+  Source: https://www.w3.org/TR/prov-o/ and its ontology file,
+  https://www.w3.org/ns/prov-o.ttl
   Notice of the source: "Copyright © 2011-2013 W3C® (MIT, ERCIM, Keio,
   Beihang), All Rights Reserved. W3C liability, trademark and document use
   rules apply."
   Status of the source: W3C Recommendation, 30 April 2013
   Licence: the W3C document licence the source links to,
   https://www.w3.org/Consortium/Legal/copyright-documents
+  Quoted in ontology/development.ttl: prov:atLocation, prov:Location,
+  prov:InstantaneousEvent
   Quoted in ontology/memory.ttl: prov:used
 
 W3C Activity Vocabulary
@@ -45,6 +48,20 @@ Harry Bunt, The Semantics of Dialogue Acts, IWCS 2011
   https://creativecommons.org/licenses/by-nc-sa/3.0/, which the ACL
   Anthology states for its materials from before 2016
   Quoted in ontology/memory.ttl: om:Inform
+
+Apollo Structured Vocabulary
+  Source: http://purl.obolibrary.org/obo/iao.owl, the Information Artifact
+  Ontology release that carries the class
+  Licence: Creative Commons Attribution 4.0 International,
+  https://creativecommons.org/licenses/by/4.0/
+  Quoted in ontology/development.ttl: obo:APOLLO_SV_00000522
+
+ForgeFed
+  Source: https://forgefed.org/spec/
+  Licence: the editors have waived all copyright and related or neighboring
+  rights to the specification, and its repository names the CC0 1.0
+  Universal Public Domain Dedication.
+  Quoted in ontology/development.ttl: forge:Branch, forge:Commit
 
 Dependencies under the GNU Lesser General Public License
 

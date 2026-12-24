@@ -28,7 +28,7 @@ def test_should_render_the_same_signatures_as_validate_when_a_caller_passes_its_
     gate = shacl_gate()
     paths = [gate.EXAMPLE, gate.INVALID]
     shapes = gate.graph_of([gate.SHAPES])
-    data = gate.graph_of([gate.TBOX, *paths])
+    data = gate.graph_of([*gate.TBOX_FILES, *paths])
     _, report, _ = pyshacl.validate(data, shacl_graph=shapes, inference="none", advanced=True)
     conforms, expected = gate.validate(paths)
     rendered = gate.signatures(report, shapes, data)

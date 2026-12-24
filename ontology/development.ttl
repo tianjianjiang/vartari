@@ -4,6 +4,8 @@
 @prefix owl: <http://www.w3.org/2002/07/owl#> .
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix forge: <https://forgefed.org/ns#> .
 
 <https://w3id.org/vartari/development> a owl:Ontology ;
     rdfs:label "vartari development vocabulary" ;
@@ -46,3 +48,29 @@ dev:hasRule a owl:ObjectProperty , om:RelationshipType ;
     rdfs:domain om:Agent ;
     rdfs:range obo:IAO_0000055 ;
     rdfs:comment "Approved by the user on 2026-11-09 (\"A seems fine but TDD first\", unit urn:uuid:046f013f-3f10-4634-9711-5d8675eb3055) after the tests were made to fail without it (docs/mvp/results/2026-11-09-vocab-tdd/). General-rule miss (docs/mvp/results/2026-11-08-general-rule/): the agent holds the rule for every later step of the development, as against a dev:hasTask, which holds for one task; stated as an om:RelationshipSituation derived from the units that state the rule (decision 48), whose wording stays in those units (decision 51). ISO 24617-2 has no rule function, so the unit keeps its dialogue act and the rule is this typed assertion. A version derived from a model unit or a typed user unit stays on the model channel until a version derived from the user's confirmation of it (ontology/rules.ttl)." .
+
+prov:InstantaneousEvent a owl:Class ;
+    rdfs:label "InstantaneousEvent" ;
+    rdfs:comment "Reused by IRI from the W3C Provenance Ontology (PROV-O, https://www.w3.org/ns/prov-o.ttl) without owl:imports, as obo:IAO_0000005 is. Declared only because PROV-O lists it in the domain of prov:atLocation: 'An instantaneous event, or event for short, happens in the world and marks a change in the world, in its activities and in its entities.'" .
+
+prov:Location a owl:Class ;
+    rdfs:label "Location" ;
+    rdfs:comment "Reused by IRI from the W3C Provenance Ontology (PROV-O, https://www.w3.org/ns/prov-o.ttl) without owl:imports, as obo:IAO_0000005 is: 'A location can be an identifiable geographic place (ISO 19112), but it can also be a non-geographic place such as a directory, row, or column. As such, there are numerous ways in which location can be expressed, such as by a coordinate, address, landmark, and so forth.' Resume question location: a folder of a working tree, a repository, a branch or a commit that an agent is at is typed as a location, next to its own class where one is declared below." .
+
+obo:APOLLO_SV_00000522 a owl:Class ;
+    rdfs:label "source code repository"@en ;
+    rdfs:comment "Reused by IRI without owl:imports, as obo:IAO_0000005 is, from the Information Artifact Ontology release that carries this Apollo Structured Vocabulary class (http://purl.obolibrary.org/obo/iao.owl): 'A document that comprises at least one source code module and provenance data about who contributed the set of files making up the module(s), and optionally comprises also multiple versions of files with detailed change history about who committed files and when, a license for the software, readme files, documentation, executables, etc.' Resume question location: the repository the work is in." .
+
+forge:Branch a owl:Class ;
+    rdfs:label "Branch" ;
+    rdfs:comment "Reused by IRI from the ForgeFed vocabulary (https://forgefed.org/ns, specification https://forgefed.org/spec/), which publishes a JSON-LD context and no OWL file, so the class is declared here: 'Represents a named variable reference to a version of the Repository, typically used for committing changes in parallel to other development, and usually eventually merging the changes into the main history line.' Resume question location: the branch the work is on. The name of the branch stays in the units the situation is derived from." .
+
+forge:Commit a owl:Class ;
+    rdfs:label "Commit" ;
+    rdfs:comment "Reused by IRI from the ForgeFed vocabulary (https://forgefed.org/ns, specification https://forgefed.org/spec/), declared here as forge:Branch is: 'Represents a named set of changes in the history of a Repository. This is called \"commit\" in Git, Mercurial and Monotone; \"patch\" in Darcs; sometimes called \"change set\".' Resume question location: the commit the work is at. The hash of the commit stays in the units the situation is derived from." .
+
+prov:atLocation a owl:ObjectProperty , om:RelationshipType ;
+    rdfs:label "atLocation" ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( prov:Activity prov:Agent prov:Entity prov:InstantaneousEvent ) ] ;
+    rdfs:range prov:Location ;
+    rdfs:comment "Reused by IRI from the W3C Provenance Ontology (PROV-O, https://www.w3.org/ns/prov-o.ttl) without owl:imports, with the domain and the range PROV-O states: 'The Location of any resource.' Resume question location: an agent is at a repository, a branch, a commit or a folder; stated as an om:RelationshipSituation whose relationship type is this property (decision 48), derived from the units that state where the work is. Not stated here: that a branch points at a commit, that a branch or a commit belongs to a repository, and that a task is worked on at a place. For the second, ForgeFed uses the Activity Streams property context, which this vocabulary does not reuse. A version derived from a model unit stays on the model channel until a version derived from the user's confirmation of it (ontology/rules.ttl)." .
