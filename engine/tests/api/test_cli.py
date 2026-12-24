@@ -129,6 +129,7 @@ def refusing_kernel() -> AbstractContextManager[Kernel]:
         ["audit"],
         ["validate"],
         ["note", "--text", "zqxnostore note", "--channel", "model"],
+        ["checkpoint", "--label", "zqxnostore"],
     ],
     ids=lambda argv: argv[0],
 )

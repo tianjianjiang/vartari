@@ -558,14 +558,26 @@ KERNEL_SURFACE = frozenset(
 )
 CHECKPOINT_SURFACE = frozenset(
     {
+        "candidate_of",
+        "checkpoint",
+        "compile_block",
+        "compile_staged",
+        "entry_records",
         "note_text",
         "note_turtle",
         "on_chain",
+        "outcome_reasons",
+        "remint",
         "require_iri",
         "require_zoned_time",
+        "settled",
+        "text_blocks",
+        "turtle_records",
         "validate_and_record",
         "validated",
         "validation_record",
+        "verified",
+        "write_checkpoint",
     }
 )
 
