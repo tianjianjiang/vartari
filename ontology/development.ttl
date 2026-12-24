@@ -6,6 +6,7 @@
 @prefix skos: <http://www.w3.org/2004/02/skos/core#> .
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix forge: <https://forgefed.org/ns#> .
+@prefix gist: <https://w3id.org/semanticarts/ns/ontology/gist/> .
 
 <https://w3id.org/vartari/development> a owl:Ontology ;
     rdfs:label "vartari development vocabulary" ;
@@ -74,3 +75,9 @@ prov:atLocation a owl:ObjectProperty , om:RelationshipType ;
     rdfs:domain [ a owl:Class ; owl:unionOf ( prov:Activity prov:Agent prov:Entity prov:InstantaneousEvent ) ] ;
     rdfs:range prov:Location ;
     rdfs:comment "Reused by IRI from the W3C Provenance Ontology (PROV-O, https://www.w3.org/ns/prov-o.ttl) without owl:imports, with the domain and the range PROV-O states: 'The Location of any resource.' Resume question location: an agent is at a repository, a branch, a commit or a folder; stated as an om:RelationshipSituation whose relationship type is this property (decision 48), derived from the units that state where the work is. Not stated here: that a branch points at a commit, that a branch or a commit belongs to a repository, and that a task is worked on at a place. For the second, ForgeFed uses the Activity Streams property context, which this vocabulary does not reuse. A version derived from a model unit stays on the model channel until a version derived from the user's confirmation of it (ontology/rules.ttl)." .
+
+gist:precedesDirectly a owl:ObjectProperty , om:RelationshipType ;
+    rdfs:label "precedes directly" ;
+    rdfs:domain obo:IAO_0000005 ;
+    rdfs:range obo:IAO_0000005 ;
+    rdfs:comment "Reused by IRI from gist, the upper ontology of Semantic Arts (gist 14.1.0, https://w3id.org/semanticarts/ontology/gistCore, licensed under Creative Commons Attribution 4.0 International), without owl:imports, as obo:IAO_0000005 is: 'A generic ordering relation indicating that the subject comes immediately before the object.' gist states no domain and no range for this property. The domain and the range above are stated by vartari, not by gist, so that an objective specification, the range of dev:hasTask, is ordered without a second type and without a superclass. Resume question next-action: one task comes directly before another; stated as an om:RelationshipSituation whose relationship type is this property (decision 48), derived from the units that state the order. No record states that a task is next: a typed query derives the next tasks as the tasks of dev:hasTask that no user-channel dev:completesTask closes and that no task without such a closure directly precedes by an order on the user channel. An order first stated on the model channel changes no next task until the user confirms it. A later version replaces the earlier one on any channel, so an unconfirmed revision of a confirmed order takes that order out of the answer until the user confirms the revision. gist's transitive gist:precedes, of which gist states this property is a sub-property, is not declared: the query reads stated situations only, so it could not follow a transitive order. A version derived from a model unit stays on the model channel until a version derived from the user's confirmation of it (ontology/rules.ttl)." .

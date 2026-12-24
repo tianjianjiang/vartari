@@ -8,6 +8,7 @@
 @prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 @prefix forge: <https://forgefed.org/ns#> .
+@prefix gist: <https://w3id.org/semanticarts/ns/ontology/gist/> .
 
 <https://w3id.org/vartari/example> a owl:Ontology ;
     rdfs:comment "A fictional conversation that exercises every record kind of the kernel TBox; all names, hashes and texts are invented." .
@@ -349,4 +350,14 @@ ex:situation_at_folder a om:RelationshipSituation ;
     prov:wasDerivedFrom ex:unit_lives ;
     om:channel om:modelChannel ;
     om:contentAddress "sha256:8e3f4c9a5d0b7f6e2a1c4d5b6f7e8a9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a" ; om:ingestionTime "2026-10-18T10:01:00+09:00"^^xsd:dateTime ;
+    prov:wasGeneratedBy ex:extractionCall .
+
+ex:task_draft_notes a obo:IAO_0000005 .
+ex:task_review_notes a obo:IAO_0000005 .
+
+ex:situation_draft_before_review a om:RelationshipSituation ;
+    om:relationshipType gist:precedesDirectly ; om:relationshipSubject ex:task_draft_notes ; om:relationshipObject ex:task_review_notes ;
+    prov:wasDerivedFrom ex:unit_lives ;
+    om:channel om:modelChannel ;
+    om:contentAddress "sha256:9f4a5d0b6e1c8a7f3b2d5e6c7a8f9b0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b" ; om:ingestionTime "2026-10-18T10:02:00+09:00"^^xsd:dateTime ;
     prov:wasGeneratedBy ex:extractionCall .

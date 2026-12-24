@@ -11,8 +11,20 @@ PREFIXES = """@prefix om: <https://w3id.org/vartari/ontology#> .
 @prefix ctl: <https://w3id.org/vartari/dl-control#> .
 
 """
+REUSED_PREFIXES = {
+    "gist": "https://w3id.org/semanticarts/ns/ontology/gist/",
+}
 INCONSISTENT = "inconsistent"
 CONSISTENT = "consistent"
+
+
+def with_prefixes(body):
+    reused = "".join(
+        f"@prefix {name}: <{namespace}> .\n"
+        for name, namespace in REUSED_PREFIXES.items()
+        if f"{name}:" in body
+    )
+    return PREFIXES.removesuffix("\n") + reused + "\n" + body
 
 
 def local(term):
@@ -124,7 +136,7 @@ def controls(folder):
             path = folder / f"dl-{source}-{name}.ttl"
             if path.name in found:
                 sys.exit(f"{TABLE.name}:{number}: duplicate control {path.name}")
-            found[path.name] = (path, PREFIXES + body, expected, source, locator)
+            found[path.name] = (path, with_prefixes(body), expected, source, locator)
     return found
 
 
