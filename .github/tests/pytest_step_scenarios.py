@@ -10,6 +10,7 @@ from pathlib import Path
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
 STEP_NAME = "pytest"
+SELECTOR = ".github/select_affected_tests.py"
 
 PROJECT_TOML = (
     "[project]\n"
@@ -57,6 +58,8 @@ DROPPED_UV_VARIABLES = frozenset(
 )
 PASSING_TEST = "def test_passes():\n    assert True\n"
 FAILING_TEST = "def test_fails():\n    assert False\n"
+SRC_PROJECT_TOML = PROJECT_TOML + '[tool.pytest.ini_options]\npythonpath = ["src"]\n'
+PULL_REQUEST = {"GITHUB_EVENT_NAME": "pull_request"}
 
 
 @dataclass
@@ -67,6 +70,8 @@ class Scenario:
     files: dict[str, str] = field(default_factory=dict)
     locked_projects: tuple[str, ...] = ()
     files_after_lock: dict[str, str] = field(default_factory=dict)
+    merged_change: dict[str, str | None] = field(default_factory=dict)
+    fast_forward: bool = False
     own_tree: bool = False
     untracked: tuple[str, ...] = ()
     pytest_marker_on_path: bool = False
@@ -301,6 +306,313 @@ SCENARIOS = [
         expected_output="ontology/test_sample.py",
     ),
     Scenario(
+        name="a changed module runs its mirrored test, its importers' tests and a test naming it in a string",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/src/sample/middle.py": "import sample.base\n",
+            "engine/src/sample/top.py": "import sample.middle\n",
+            "engine/tests/test_base.py": PASSING_TEST,
+            "engine/tests/test_uses_top.py": "import sample.top\n\n\ndef test_imports():\n    assert sample.top\n",
+            "engine/tests/test_command.py": 'COMMAND = ["-m", "sample.base"]\n\n\ndef test_command():\n    assert COMMAND\n',
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="3 passed",
+    ),
+    Scenario(
+        name="a changed module runs the mirrored test of a module that imports it",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/src/sample/part/top.py": "import sample.base\n",
+            "engine/tests/part/test_top.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a changed test file runs alone",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/tests/test_changed.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/tests/test_changed.py": "VALUE = 1\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a changed module that a conftest.py imports runs every test below that conftest.py",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/tests/part/conftest.py": "import sample.base\n",
+            "engine/tests/part/test_a.py": PASSING_TEST,
+            "engine/tests/part/deep/test_b.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="2 passed",
+    ),
+    Scenario(
+        name="a changed module that a package's __init__.py imports runs the tests of the whole package",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/src/sample/__init__.py": "import sample.base\n",
+            "engine/src/sample/other.py": "VALUE = 1\n",
+            "engine/tests/test_imports_other.py": "import sample.other\n\n\ndef test_imports():\n    assert sample.other\n",
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a test that locates files by path always runs",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/tests/test_layout.py": "def test_layout():\n    assert __file__\n",
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a changed module that no test reaches",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="engine: 0 tests, the change affects none",
+    ),
+    Scenario(
+        name="a changed uv.lock",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/uv.lock": "# changed\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="changed file engine/uv.lock cannot be mapped to tests",
+    ),
+    Scenario(
+        name="a changed pyproject.toml",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/pyproject.toml": "# changed\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="changed file engine/pyproject.toml cannot be mapped to tests",
+    ),
+    Scenario(
+        name="a changed conftest.py",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/tests/part/conftest.py": "VALUE = 1\n",
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/tests/part/conftest.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="changed file engine/tests/part/conftest.py cannot be mapped to tests",
+    ),
+    Scenario(
+        name="a deleted module",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": None,
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="changed file engine/src/sample/base.py cannot be mapped to tests",
+    ),
+    Scenario(
+        name="a module that a package's __main__.py imports runs the tests naming the package",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/src/sample/part/__init__.py": "",
+            "engine/src/sample/part/__main__.py": "import sample.base\n",
+            "engine/tests/test_command.py": 'COMMAND = ["-m", "sample.part"]\n\n\ndef test_command():\n    assert COMMAND\n',
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a test that starts a process always runs",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_child.py": "import subprocess\n\n\ndef test_child():\n    assert subprocess\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a renamed module",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": None,
+            "engine/src/sample/renamed.py": "VALUE = 1\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="changed file engine/src/sample/base.py cannot be mapped to tests",
+    ),
+    Scenario(
+        name="a changed file outside the project",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "ontology/memory.ttl": "changed\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="changed file ontology/memory.ttl is outside the project",
+    ),
+    Scenario(
+        name="a tracked module that ruff leaves out of the import graph",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML
+            + '[tool.ruff]\nexclude = ["hidden.py"]\n',
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            "engine/tests/hidden.py": "import sample.base\n",
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="tests/hidden.py is not in the import graph",
+    ),
+    Scenario(
+        name="a selector that fails",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            ".github/select_affected_tests.py": "raise RuntimeError\n",
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: full run, the selector stopped with the message above",
+    ),
+    Scenario(
+        name="a pull request whose checkout is not a merge commit",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        fast_forward=True,
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: full run, the selector stopped with the message above",
+    ),
+    Scenario(
+        name="a push that changes one module",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={
+            "engine/src/sample/base.py": "OTHER = 2\n",
+        },
+        expected_exit=1,
+        expected_output="engine: full run, the event is not a pull request",
+    ),
+    Scenario(
         name="git fails",
         own_tree=True,
         step_environment={"GIT_DIR": "/nonexistent/missing"},
@@ -368,6 +680,36 @@ def write_files(destination: Path, files: dict[str, str]) -> None:
         target.write_text(text, encoding="utf-8")
 
 
+def merge_change(
+    repository: Path,
+    change: dict[str, str | None],
+    merge_mode: str,
+    environment: dict[str, str],
+) -> None:
+    def git(*arguments: str) -> None:
+        identity = ("-c", "user.name=scenario", "-c", "user.email=scenario@invalid")
+        subprocess.run(
+            ["git", "-C", str(repository), *identity, *arguments],
+            env=environment,
+            check=True,
+        )
+
+    git("commit", "--quiet", "--message=base")
+    git("switch", "--quiet", "--create", "change")
+    for relative, appended in change.items():
+        target = repository / relative
+        if appended is None:
+            target.unlink()
+            continue
+        target.parent.mkdir(parents=True, exist_ok=True)
+        with target.open("a", encoding="utf-8") as opened:
+            opened.write(appended)
+    git("add", "-A")
+    git("commit", "--quiet", "--message=change")
+    git("switch", "--quiet", "main")
+    git("merge", "--quiet", merge_mode, "--message=merge", "change")
+
+
 def build_repository(
     scenario: Scenario, repository: Path, environment: dict[str, str]
 ) -> None:
@@ -379,6 +721,7 @@ def build_repository(
     )
     if scenario.own_tree:
         copy_own_tree(repository, environment)
+    write_files(repository, {SELECTOR: (REPOSITORY_ROOT / SELECTOR).read_text("utf-8")})
     write_files(repository, scenario.files)
     for project in scenario.locked_projects:
         subprocess.run(
@@ -397,6 +740,9 @@ def build_repository(
             env=environment,
             check=True,
         )
+    if scenario.merged_change:
+        merge_mode = "--ff-only" if scenario.fast_forward else "--no-ff"
+        merge_change(repository, scenario.merged_change, merge_mode, environment)
 
 
 def write_pytest_marker(directory: Path, marker: Path) -> None:
@@ -416,6 +762,7 @@ def isolated_environment(caller: dict[str, str], temporary: Path) -> dict[str, s
     return {
         **inherited,
         "TMPDIR": str(temporary),
+        "GITHUB_EVENT_NAME": "push",
         "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_CONFIG_NOSYSTEM": "1",
     }
