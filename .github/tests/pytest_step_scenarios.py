@@ -97,6 +97,7 @@ class Scenario:
     files: dict[str, str] = field(default_factory=dict)
     locked_projects: tuple[str, ...] = ()
     files_after_lock: dict[str, str] = field(default_factory=dict)
+    links: dict[str, str] = field(default_factory=dict)
     merged_change: dict[str, str | None] = field(default_factory=dict)
     fast_forward: bool = False
     own_tree: bool = False
@@ -686,6 +687,118 @@ SCENARIOS = [
         expected_output="1 passed",
     ),
     Scenario(
+        name="a test file outside testpaths is not selected, as in a full run",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML + 'testpaths = ["tests"]\n',
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_base.py": PASSING_TEST,
+            "engine/gates/test_gate.py": "import subprocess\n\nraise RuntimeError(subprocess)\n",
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="engine: only the affected tests:\ntests/test_base.py\n",
+        unexpected_output="test_gate.py",
+    ),
+    Scenario(
+        name="a testpaths entry that is not a folder",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML + 'testpaths = ["tes*"]\n',
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: testpaths entry tes* does not plainly name a folder with a tracked module",
+    ),
+    Scenario(
+        name="a testpaths entry that names a folder by another path",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML
+            + 'testpaths = ["src/../tests"]\n',
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="testpaths entry src/../tests does not plainly name a folder with a tracked module",
+    ),
+    Scenario(
+        name="a changed test outside testpaths that a link inside it reaches",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML + 'testpaths = ["tests"]\n',
+            "engine/tests/test_base.py": PASSING_TEST,
+            "engine/other/test_linked.py": FAILING_TEST,
+        },
+        links={"engine/tests/link": "../other"},
+        locked_projects=("engine",),
+        merged_change={"engine/other/test_linked.py": "VALUE = 1\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: a tracked symbolic link can lead into testpaths",
+    ),
+    Scenario(
+        name="a pytest setting that can change what a full run collects",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML
+            + 'testpaths = ["tests"]\naddopts = "other"\n',
+            "engine/tests/test_base.py": PASSING_TEST,
+            "engine/other/test_outside.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/other/test_outside.py": "VALUE = 1\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: the pytest setting addopts can change what a full run collects",
+    ),
+    Scenario(
+        name="a testpaths entry that is a pattern and also the name of a folder",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML + 'testpaths = ["t[a]"]\n',
+            "engine/t[a]/test_base.py": PASSING_TEST,
+            "engine/other/test_outside.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/other/test_outside.py": "VALUE = 1\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: testpaths entry t[a] does not plainly name a folder with a tracked module",
+    ),
+    Scenario(
+        name="testpaths in the table tool.pytest",
+        files={
+            "engine/pyproject.toml": PROJECT_TOML
+            + '[tool.pytest]\ntestpaths = ["tests"]\n',
+            "engine/tests/test_base.py": FAILING_TEST,
+            "engine/other/test_outside.py": PASSING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/other/test_outside.py": "VALUE = 1\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: the pytest setting testpaths outside ini_options is not applied here",
+    ),
+    Scenario(
+        name="a pytest.ini that overrides testpaths",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML + 'testpaths = ["tests"]\n',
+            "engine/pytest.ini": "[pytest]\n",
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_base.py": PASSING_TEST,
+            "engine/other/test_unrelated.py": FAILING_TEST,
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine: pytest.ini overrides the pytest settings of pyproject.toml",
+    ),
+    Scenario(
         name="a listed test file that does not exist",
         files={
             "engine/pyproject.toml": SRC_PROJECT_TOML,
@@ -1071,6 +1184,8 @@ def build_repository(
             check=True,
         )
     write_files(repository, scenario.files_after_lock)
+    for relative, target in scenario.links.items():
+        (repository / relative).symlink_to(target)
     subprocess.run(
         ["git", "-C", str(repository), "add", "-A"], env=environment, check=True
     )
