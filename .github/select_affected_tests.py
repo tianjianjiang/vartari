@@ -14,6 +14,7 @@ RUFF_GRAPH = (
     "--min-dots=1",
 )
 RUN_FOR_THEIR_WHOLE_FOLDER = frozenset({"__init__.py", "__main__.py", "conftest.py"})
+HIDDEN_READS = ".github/hidden_reads.json"
 REACHES_CODE_WITHOUT_IMPORTS = ("__file__", "importlib", "pkgutil", "subprocess")
 
 Dependents = dict[PurePosixPath, list[PurePosixPath]]
@@ -93,13 +94,33 @@ def reaches_code_without_imports(project: str, module: PurePosixPath) -> bool:
     return any(marker in text for marker in REACHES_CODE_WITHOUT_IMPORTS)
 
 
+def tests_with_hidden_reads() -> dict[PurePosixPath, bool]:
+    reads_changed = {}
+    listed = json.loads(Path(HIDDEN_READS).read_text(encoding="utf-8"))
+    for test, reads in listed.items():
+        changed = ""
+        for path in (test, *reads):
+            pathspec = f":(glob){path}"
+            if not output_of("git", "ls-files", "--", pathspec):
+                sys.exit(f"{path} in {HIDDEN_READS} matches no tracked file")
+            changed += output_of(
+                "git", "diff", "--name-only", "HEAD^1", "HEAD", "--", pathspec
+            )
+        reads_changed[PurePosixPath(test)] = bool(changed)
+    return reads_changed
+
+
 def main() -> None:
     project = sys.argv[1]
     dependents = dependents_in(project)
     affected = affected_by(changed_modules(project, dependents), dependents)
     affected |= {mirrored_test(module) for module in affected}
+    reads_changed = tests_with_hidden_reads()
     for module in sorted(filter(is_test, dependents)):
-        if module in affected or reaches_code_without_imports(project, module):
+        if reads_changed.get(
+            PurePosixPath(project, module),
+            module in affected or reaches_code_without_imports(project, module),
+        ):
             print(module)
 
 

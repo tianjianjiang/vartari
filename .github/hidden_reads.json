@@ -1,0 +1,7 @@
+{
+  "engine/tests/acceptance/test_validate_reads_engine_tbox.py": [
+    "engine/src/vartari/ontology.py",
+    "engine/tests/acceptance/support.py",
+    "ontology/**"
+  ]
+}

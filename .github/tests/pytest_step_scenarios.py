@@ -9,8 +9,11 @@ from pathlib import Path
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_WORKFLOW = REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml"
-STEP_NAME = "pytest"
+PYTEST_STEP = "pytest"
+ONTOLOGY_STEP = "ontology validate"
 SELECTOR = ".github/select_affected_tests.py"
+HIDDEN_READS = ".github/hidden_reads.json"
+VALIDATION_TEST = "tests/acceptance/test_validate_reads_engine_tbox.py"
 
 PROJECT_TOML = (
     "[project]\n"
@@ -60,6 +63,11 @@ PASSING_TEST = "def test_passes():\n    assert True\n"
 FAILING_TEST = "def test_fails():\n    assert False\n"
 SRC_PROJECT_TOML = PROJECT_TOML + '[tool.pytest.ini_options]\npythonpath = ["src"]\n'
 PULL_REQUEST = {"GITHUB_EVENT_NAME": "pull_request"}
+COLLECT_ONLY = {"PYTEST_ADDOPTS": "--collect-only -q"}
+VALIDATE_SCRIPT = {"ontology/validate.sh": "echo validated\n"}
+ONTOLOGY_SKIPPED = (
+    "skipped: the pull request changes no file under ontology/ or .github/"
+)
 
 
 @dataclass
@@ -67,6 +75,8 @@ class Scenario:
     name: str
     expected_exit: int
     expected_output: str = ""
+    unexpected_output: str | None = None
+    step: str = PYTEST_STEP
     files: dict[str, str] = field(default_factory=dict)
     locked_projects: tuple[str, ...] = ()
     files_after_lock: dict[str, str] = field(default_factory=dict)
@@ -613,6 +623,164 @@ SCENARIOS = [
         expected_output="engine: full run, the event is not a pull request",
     ),
     Scenario(
+        name="a test with listed reads does not run when none of them changed, though it starts a process",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/src/sample/read.py": "VALUE = 1\n",
+            "engine/tests/test_base.py": PASSING_TEST,
+            "engine/tests/test_listed.py": "import subprocess\nimport sample.base\n\n\ndef test_listed():\n    assert not subprocess\n",
+            HIDDEN_READS: '{"engine/tests/test_listed.py": ["engine/src/sample/read.py"]}',
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a test with listed reads runs when one of them changed",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/read.py": "VALUE = 1\n",
+            "engine/tests/test_listed.py": PASSING_TEST,
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            HIDDEN_READS: '{"engine/tests/test_listed.py": ["engine/src/**"]}',
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/read.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a test with listed reads runs when the test itself changed",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/read.py": "VALUE = 1\n",
+            "engine/tests/test_listed.py": PASSING_TEST,
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            HIDDEN_READS: '{"engine/tests/test_listed.py": ["engine/src/**"]}',
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/tests/test_listed.py": "VALUE = 1\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="1 passed",
+    ),
+    Scenario(
+        name="a listed test file that does not exist",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            HIDDEN_READS: '{"engine/tests/test_gone.py": ["engine/src/**"]}',
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="engine/tests/test_gone.py in .github/hidden_reads.json matches no tracked file",
+    ),
+    Scenario(
+        name="a listed path that matches nothing",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/tests/test_listed.py": PASSING_TEST,
+            "engine/tests/test_unrelated.py": FAILING_TEST,
+            HIDDEN_READS: '{"engine/tests/test_listed.py": ["engine/src/**", "data/**"]}',
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=1,
+        expected_output="data/** in .github/hidden_reads.json matches no tracked file",
+    ),
+    Scenario(
+        name="a push runs a test with listed reads that did not change",
+        files={
+            "engine/pyproject.toml": SRC_PROJECT_TOML,
+            "engine/src/sample/base.py": "VALUE = 1\n",
+            "engine/src/sample/read.py": "VALUE = 1\n",
+            "engine/tests/test_listed.py": FAILING_TEST,
+            HIDDEN_READS: '{"engine/tests/test_listed.py": ["engine/src/sample/read.py"]}',
+        },
+        locked_projects=("engine",),
+        merged_change={"engine/src/sample/base.py": "OTHER = 2\n"},
+        expected_exit=1,
+        expected_output="1 failed",
+    ),
+    Scenario(
+        name="a pull request that changes nothing under ontology/ or .github/",
+        step=ONTOLOGY_STEP,
+        files=VALIDATE_SCRIPT,
+        merged_change={"engine/ontology/base.py": "VALUE = 1\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output=ONTOLOGY_SKIPPED,
+    ),
+    Scenario(
+        name="a pull request that changes a file under ontology/",
+        step=ONTOLOGY_STEP,
+        files=VALIDATE_SCRIPT,
+        merged_change={"ontology/fixtures/example.ttl": "changed\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="validated",
+    ),
+    Scenario(
+        name="a pull request that deletes a file under ontology/",
+        step=ONTOLOGY_STEP,
+        files={**VALIDATE_SCRIPT, "ontology/memory.ttl": "text\n"},
+        merged_change={"ontology/memory.ttl": None},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="validated",
+    ),
+    Scenario(
+        name="a pull request that changes a file under .github/",
+        step=ONTOLOGY_STEP,
+        files=VALIDATE_SCRIPT,
+        merged_change={".github/workflows/ci.yml": "changed\n"},
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="validated",
+    ),
+    Scenario(
+        name="a push that changes nothing under ontology/",
+        step=ONTOLOGY_STEP,
+        files=VALIDATE_SCRIPT,
+        merged_change={"engine/base.py": "VALUE = 1\n"},
+        expected_exit=0,
+        expected_output="validated",
+    ),
+    Scenario(
+        name="ontology validate on a checkout that is not a merge commit",
+        step=ONTOLOGY_STEP,
+        files=VALIDATE_SCRIPT,
+        merged_change={"engine/base.py": "VALUE = 1\n"},
+        fast_forward=True,
+        step_environment=PULL_REQUEST,
+        expected_exit=0,
+        expected_output="validated",
+    ),
+    Scenario(
+        name="ontology validate when git fails",
+        step=ONTOLOGY_STEP,
+        files=VALIDATE_SCRIPT,
+        merged_change={"engine/base.py": "VALUE = 1\n"},
+        step_environment={**PULL_REQUEST, "GIT_DIR": "/nonexistent/missing"},
+        expected_exit=0,
+        expected_output="validated",
+    ),
+    Scenario(
+        name="ontology validate that fails",
+        step=ONTOLOGY_STEP,
+        files={"ontology/validate.sh": "exit 1\n"},
+        expected_exit=1,
+    ),
+    Scenario(
         name="git fails",
         own_tree=True,
         step_environment={"GIT_DIR": "/nonexistent/missing"},
@@ -621,7 +789,7 @@ SCENARIOS = [
     Scenario(
         name="this repository's own tree, collect only",
         own_tree=True,
-        step_environment={"PYTEST_ADDOPTS": "--collect-only -q"},
+        step_environment=COLLECT_ONLY,
         expected_exit=0,
     ),
     Scenario(
@@ -631,8 +799,25 @@ SCENARIOS = [
             "GIT_DIR": "/nonexistent/missing",
             "GIT_WORK_TREE": "/nonexistent/missing",
         },
-        step_environment={"PYTEST_ADDOPTS": "--collect-only -q"},
+        step_environment=COLLECT_ONLY,
         expected_exit=0,
+    ),
+    Scenario(
+        name="this repository's own tree, a changed module that the validation test does not read, collect only",
+        own_tree=True,
+        merged_change={"engine/src/vartari/store/chain.py": "\n"},
+        step_environment={**PULL_REQUEST, **COLLECT_ONLY},
+        expected_exit=0,
+        expected_output="engine: only the affected tests",
+        unexpected_output=VALIDATION_TEST,
+    ),
+    Scenario(
+        name="this repository's own tree, a changed module that the validation test reads, collect only",
+        own_tree=True,
+        merged_change={"engine/src/vartari/ontology.py": "\n"},
+        step_environment={**PULL_REQUEST, **COLLECT_ONLY},
+        expected_exit=0,
+        expected_output=f"\n{VALIDATION_TEST}\n",
     ),
 ]
 
@@ -722,6 +907,8 @@ def build_repository(
     if scenario.own_tree:
         copy_own_tree(repository, environment)
     write_files(repository, {SELECTOR: (REPOSITORY_ROOT / SELECTOR).read_text("utf-8")})
+    if not scenario.own_tree:
+        write_files(repository, {HIDDEN_READS: "{}"})
     write_files(repository, scenario.files)
     for project in scenario.locked_projects:
         subprocess.run(
@@ -783,16 +970,20 @@ def run_step(step_file: Path, repository: Path, environment: dict[str, str]):
 
 def main() -> int:
     workflow = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_WORKFLOW
-    step = read_step_script(workflow, STEP_NAME)
-    digest = hashlib.sha256(step.encode()).hexdigest()
-    print(f"step {STEP_NAME!r} from {workflow}, sha256 {digest}")
+    steps = {
+        name: read_step_script(workflow, name) for name in (PYTEST_STEP, ONTOLOGY_STEP)
+    }
+    for name, step in steps.items():
+        digest = hashlib.sha256(step.encode()).hexdigest()
+        print(f"step {name!r} from {workflow}, sha256 {digest}")
     if not SCENARIOS:
         print("no scenarios defined")
         return 1
     failures = 0
     with tempfile.TemporaryDirectory() as scratch:
-        step_file = Path(scratch) / "step.sh"
-        step_file.write_text(step, encoding="utf-8")
+        step_files = {name: Path(scratch) / f"{name}.sh" for name in steps}
+        for name, step in steps.items():
+            step_files[name].write_text(step, encoding="utf-8")
         temporary = Path(scratch) / "tmp"
         temporary.mkdir()
         for number, scenario in enumerate(SCENARIOS, start=1):
@@ -808,11 +999,15 @@ def main() -> int:
                 step_environment["PATH"] = (
                     f"{directory}{os.pathsep}{step_environment['PATH']}"
                 )
-            result = run_step(step_file, repository, step_environment)
+            result = run_step(step_files[scenario.step], repository, step_environment)
             marker_ran = marker.exists()
             passed = (
                 result.returncode == scenario.expected_exit
                 and scenario.expected_output in result.stdout
+                and (
+                    scenario.unexpected_output is None
+                    or scenario.unexpected_output not in result.stdout
+                )
                 and not marker_ran
             )
             verdict = "PASS" if passed else "FAIL"
