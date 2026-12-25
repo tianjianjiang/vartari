@@ -26,6 +26,8 @@ class SourceUnit:
     replies_to: str | None = None
     informed_tool: str | None = None
     snapshot: SnapshotUse | None = None
+    container_kind: str | None = None
+    container_hash: str | None = None
 
 
 @dataclass(frozen=True)
