@@ -6,9 +6,10 @@ from pathlib import Path
 
 import pytest
 
-from tests.pi_session import SESSION, reply, session_file, user
+from tests.pi_session import SESSION, logged, reply, session_file, user, write_log
 from vartari import cli
 from vartari.api import open_store
+from vartari.kernel.tbox import AS, OM
 
 ENTRIES = [user("u1", None, 1, "a question"), reply("a1", "u1", 2, "The limit is three.")]
 
@@ -58,10 +59,11 @@ def test_should_add_only_the_new_reply_of_a_pi_session_that_grew(
     assert [counted["container_identifier"] for counted in second["user_units"]["sessions"]] == [SESSION]
 
 
-def test_should_replay_the_ingest_of_a_pi_session(
-    tmp_path: Path, repository: Path, capsys: pytest.CaptureFixture[str]
+def test_should_replay_the_ingest_of_a_pi_session_with_its_input_log(
+    tmp_path: Path, repository: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     store = tmp_path / "store"
+    monkeypatch.setenv("VARTARI_INPUT_LOG", str(write_log(tmp_path / "log", [logged(0, "a question")])))
     source = session_file(tmp_path, ENTRIES)
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     plan = tmp_path / "plan.json"
@@ -69,12 +71,48 @@ def test_should_replay_the_ingest_of_a_pi_session(
     run(capsys, repository, "replay", str(plan), "--store", str(store))
     source_again = ("checkpoint", "--label", "pi", "--source", str(source), "--store", str(store))
     assert run(capsys, repository, *source_again)["ingested"]["staged"] == []
-    units = run(
-        capsys,
-        repository,
-        "query",
-        "PREFIX om: <https://w3id.org/vartari/ontology#> SELECT ?unit WHERE { ?unit om:channel om:modelChannel }",
-        "--store",
-        str(store),
-    )["units"]
-    assert [unit["text"] for unit in units] == ["The limit is three."]
+    assert [unit["text"] for unit in queried(capsys, repository, store, "?unit om:channel om:modelChannel")] == [
+        "The limit is three."
+    ]
+    assert [unit["text"] for unit in queried(capsys, repository, store, "?unit om:channel om:userChannel")] == [
+        "a question"
+    ]
+
+
+def queried(capsys: pytest.CaptureFixture[str], repository: Path, store: Path, pattern: str) -> list[dict]:
+    query = f"PREFIX om: <{OM}> PREFIX as: <{AS}> SELECT ?unit WHERE {{ {pattern} }}"
+    return run(capsys, repository, "query", query, "--store", str(store))["units"]
+
+
+def test_should_save_a_typed_answer_as_the_words_of_the_user_and_link_it_to_the_reply(
+    tmp_path: Path, repository: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = tmp_path / "store"
+    source = session_file(tmp_path, [*ENTRIES, user("u2", "a1", 5, "yes"), user("u3", "u2", 7, "injected")])
+    lines = [logged(0, "a question"), logged(4, "yes"), logged(6, "injected", "extension")]
+    monkeypatch.setenv("VARTARI_INPUT_LOG", str(write_log(tmp_path / "log", lines)))
+    arguments = ("checkpoint", "--label", "pi", "--source", str(source), "--store", str(store))
+    first = run(capsys, repository, *arguments)
+    assert stored_texts(store, first["ingested"]["staged"]) == ["The limit is three.", "a question", "yes"]
+    assert first["ingested"]["unclassified"] == ["u1", "u2", "u3"]
+    users = queried(capsys, repository, store, "?unit om:channel om:userChannel ; om:form om:typedForm")
+    assert sorted(unit["text"] for unit in users) == ["a question", "yes"]
+    logged_units = '?unit om:sourceCoordinates/om:container/om:containerKind "input-log"'
+    assert len(queried(capsys, repository, store, logged_units)) == 2
+    linked = "?unit as:inReplyTo ?reply . ?reply om:channel om:modelChannel"
+    assert [unit["text"] for unit in queried(capsys, repository, store, linked)] == ["yes"]
+    assert run(capsys, repository, "validate", "--store", str(store))["conforms"] is True
+    assert run(capsys, repository, *arguments)["ingested"]["staged"] == []
+    with (tmp_path / "log" / f"{SESSION}.jsonl").open("a", encoding="utf-8") as appended:
+        appended.write(json.dumps(logged(8, "one more")) + "\n")
+    grown = run(capsys, repository, *arguments)["ingested"]["staged"]
+    assert stored_texts(store, grown) == ["one more"]
+
+
+def test_should_save_no_words_of_the_user_when_no_log_folder_is_named(
+    tmp_path: Path, repository: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    write_log(tmp_path / "log", [logged(0, "a question")])
+    arguments = ("--source", str(session_file(tmp_path, ENTRIES)), "--store", str(tmp_path / "store"))
+    ingested = run(capsys, repository, "checkpoint", "--label", "pi", *arguments)["ingested"]
+    assert stored_texts(tmp_path / "store", ingested["staged"]) == ["The limit is three."]

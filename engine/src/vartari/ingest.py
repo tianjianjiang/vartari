@@ -50,7 +50,12 @@ def description(source: SourceRead, unit: SourceUnit, root: Path, now: str) -> b
         root,
         now,
         observed=unit.observed_at,
-        container_of=Container(source.container_kind, unit.container_id, source.source_system, source.content_hash),
+        container_of=Container(
+            unit.container_kind or source.container_kind,
+            unit.container_id,
+            source.source_system,
+            unit.container_hash or source.content_hash,
+        ),
         position=unit.position,
         activity_name=unit.activity,
         replies_to=reply_iri(source, unit),
