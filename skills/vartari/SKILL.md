@@ -1,6 +1,6 @@
 ---
 name: vartari
-description: Personal memory engine on the vartari command line, read and written through its ontology; replaces Serena and Basic-Memory for this work. Use at the start of work in a repository (resume the label, then ask with a typed query before reading files), after every user turn (stage the dialogue act of the user's words and what the TBox can state with vartari note; vartari checkpoint --source ingests the words themselves), when the user confirms a proposal, and when the user runs /smith-checkpoint or asks to save or hand off session state (vartari checkpoint compiles, verifies, validates and persists).
+description: Personal memory engine on the vartari command line for any coding agent, read and written through its ontology. Use at the start of work in a repository (resume the label, then ask with a typed query before reading files), after every user turn (stage the dialogue act of the user's words and what the TBox can state with vartari note; vartari checkpoint --source ingests the words themselves where vartari can read the session file of the agent), when the user confirms a proposal, and when the user asks to save or hand off session state (vartari checkpoint compiles, verifies, validates and persists).
 metadata:
   argument-hint: "[resume --label L | query SPARQL | note --text TEXT --channel user --responds-to UNIT | note FILE.ttl | note --unstage ENTRY_IRI | checkpoint --label L --body FILE --source TRANSCRIPT | reingest | validate | audit [IRI] | export FILE]"
 ---
@@ -27,7 +27,7 @@ with exit `2` or a traceback: stop writing and report it.
 | Moment | Command | Checks | Cost |
 |---|---|---|---|
 | Every user turn | `vartari note` | lexical: IRI shape, and the channel and non-empty text of a confirmation act; Turtle parses and splits into records | no reasoner, no ledger write; the note is durable at once |
-| `/smith-checkpoint` or an explicit save (compile) | `vartari checkpoint` | the units of the `--source` transcript ingested verbatim first, without the gate, then every staged note through the gate (SHACL and OWL 2 DL), one batch per session of text units and one per Turtle block; then the chain hash check, and SHACL over the whole accepted view unless a recorded full validation with the same ontology and engine conformed | seconds |
+| An explicit save (compile) | `vartari checkpoint` | the units of the `--source` session file ingested verbatim first, without the gate, then every staged note through the gate (SHACL and OWL 2 DL), one batch per session of text units and one per Turtle block; then the chain hash check, and SHACL over the whole accepted view unless a recorded full validation with the same ontology and engine conformed | seconds |
 | Session start | `vartari resume` | reads the newest checkpoints by typed query | read only |
 | After a held unit | `vartari reingest` | each held unit's bytes through the gate as a new unit, bytes already accepted skipped; then the same chain check as `checkpoint`, and its view check when a unit was written | seconds per unit; writes only when a unit is proposed |
 
@@ -69,33 +69,60 @@ SELECT ?unit WHERE { ?unit om:form om:confirmationActForm ; om:respondsTo ?p . ?
 
 ## Stage after each user turn
 
-1. The user's words are not staged. `vartari checkpoint --source` ingests
-   the session transcript verbatim: the user's typed, queued, accepted and
-   slash-command prompts, the answer to an `AskUserQuestion` (from
-   `toolUseResult.answers`), the text typed when rejecting a tool call
-   (`userFeedback`), the model text of each `end_turn` record, each
-   `AskUserQuestion` record as one model unit whose text is its tool-use
-   input in compact JSON, with one `om:ToolExecution` named
-   `AskUserQuestion` informed by that unit's `om:ModelCall`, and the text
-   records sharing a question record's `message.id`. A user unit carries
-   `as:inReplyTo` the model unit of the nearest message record on its
-   `parentUuid` chain, so an answer to an `AskUserQuestion`, or
-   the text rejecting one, replies to its question. An accepted suggestion prompt is stored without a description, so
-   no typed query finds it, it has no `as:inReplyTo` and it cannot be annotated
-   by its position. The output of each `Read` tool call is ingested too, as a unit
-   of the external channel. Still not ingested (measured misses): model text
-   in records that end in a call of another tool or in a stop sequence; an
-   answer record holding several answers, and a prompt whose human origin the
-   transcript does not state (both left unclassified; for Orca chats
-   `vartari repair-orca-prompts` ingests the prompts that a snapshot of Orca's
-   journal shows a person typed). A question unit and
-   a text unit of the same call record separate `om:ModelCall` nodes. A copy
-   made with the `--text` option of `vartari note` is not verbatim, carries
-   the note time unless `--observed-at` gives another, and has no `as:inReplyTo`, so the user's and the agent's
-   text never go in that way; `--text` stays only for the confirmation act
-   of step 4. An annotation names the ingested unit's IRI, and only
-   ingestion creates it: run `vartari checkpoint --source` first, then find
-   the unit by the transcript record's uuid with a typed query on its
+1. How the user's words get in depends on the agent. Where `--source` takes
+   them, never stage them with `--text` as well: a `--text` copy is not
+   verbatim, carries the note time unless `--observed-at` gives another, and
+   has no `as:inReplyTo`. With Claude Code `--text` stays only for the
+   confirmation act of step 4. With Pi it is never used.
+   - **Claude Code**: `vartari checkpoint --source` ingests
+     the session transcript verbatim: the user's typed, queued, accepted and
+     slash-command prompts, the answer to an `AskUserQuestion` (from
+     `toolUseResult.answers`), the text typed when rejecting a tool call
+     (`userFeedback`), the model text of each `end_turn` record, each
+     `AskUserQuestion` record as one model unit whose text is its tool-use
+     input in compact JSON, with one `om:ToolExecution` named
+     `AskUserQuestion` informed by that unit's `om:ModelCall`, and the text
+     records sharing a question record's `message.id`. A user unit carries
+     `as:inReplyTo` the model unit of the nearest message record on its
+     `parentUuid` chain, so an answer to an `AskUserQuestion`, or
+     the text rejecting one, replies to its question. An accepted suggestion prompt is stored without a description, so
+     no typed query finds it, it has no `as:inReplyTo` and it cannot be annotated
+     by its position. The output of each `Read` tool call is ingested too, as a unit
+     of the external channel. Still not ingested (measured misses): model text
+     in records that end in a call of another tool or in a stop sequence; an
+     answer record holding several answers, and a prompt whose human origin the
+     transcript does not state (both left unclassified; for Orca chats
+     `vartari repair-orca-prompts` ingests the prompts that a snapshot of Orca's
+     journal shows a person typed). A question unit and
+     a text unit of the same call record separate `om:ModelCall` nodes.
+   - **Pi**: `vartari checkpoint --source "$PI_SESSION_FILE"` ingests the
+     model text of each reply that ends a turn, from every branch of the
+     session. Pi sets that variable for the commands of its `bash` tool. The
+     session file does not say who wrote a user-role message, so each one is
+     listed under `unclassified` and is not saved. What the user typed comes
+     from the input log, which `extensions/pi-input-log.js` writes when
+     `VARTARI_INPUT_LOG` names a folder, except in print and JSON mode
+     (`pi -p`): each input that Pi states as `interactive` becomes a user unit at
+     the position `input:«line»:«time»`. It carries `as:inReplyTo` the reply
+     it follows when the session file shows that, and none when it was queued
+     while the model was still answering. When the
+     file `$VARTARI_INPUT_LOG/$PI_SESSION_ID.jsonl` does not exist, no word of
+     the user is saved: tell the user once. Do not stage the words with
+     `--text` instead, because a script or another agent can have sent them.
+     When `PI_SESSION_FILE` is empty, Pi keeps no session file: leave out
+     `--source`. Not ingested: tool results, commands run with `!`, summaries and
+     messages of extensions.
+   - **Any other agent**: vartari cannot read its session file. After each user
+     turn, write the user's exact words to a file with your file tool and
+     stage them with `vartari note --channel user --text="$(cat «words.txt»)"`.
+     Never put other words on that channel, such as a message that a script or
+     another agent sent, and never type the words into the
+     command: the shell runs backticks and `$(…)` in them, or stops at an
+     apostrophe. `note` prints the IRI of the unit under `staged`.
+   An annotation names the unit's IRI. A unit of `--source` gets its IRI only
+   when it is ingested: run `vartari checkpoint --source` first, then find the
+   unit by the identifier of its record (the uuid in a Claude Code transcript,
+   the entry id or `input:«line»:«time»` for Pi) with a typed query on its
    `om:sourceCoordinates` / `om:positionInContainer`.
 2. One dialogue-act annotation per communicative function the unit carries,
    as Turtle (`vartari note «file.ttl»`, one block per unit):
@@ -140,9 +167,12 @@ SELECT ?unit WHERE { ?unit om:form om:confirmationActForm ; om:respondsTo ?p . ?
    every record of the block that names the participant, so two versions
    of one assertion share one block and one type triple. Any other triple
    about a participant is refused.
-4. The user's confirmation act: when the user approves a model proposal,
-   write the user's own words with
-   `vartari note --text "«exact words»" --channel user --responds-to «model unit IRI» --session «id»`. A new version of an
+4. The user's confirmation act (not with Pi: a typed approval is already in the
+   input log, so read that unit as `om:AcceptSuggestion` in step 2, and without
+   such a unit the claim stays on the model channel. With an agent that stages
+   the words itself, this note replaces the one of step 1): when the user approves a model proposal,
+   write the user's own words to a file and stage them with
+   `vartari note --text="$(cat «words.txt»)" --channel user --responds-to «model unit IRI» --session «id»`. A new version of an
    assertion reaches the user channel only when it is derived from such an
    act, or from a typed reply that step 2 reads as `om:AcceptSuggestion` of
    the model unit it replies to, and the earlier version was derived from
@@ -167,13 +197,14 @@ A label names one work thread. A session checkpoints and resumes under the
 label of its own work thread, never another session's.
 
 `vartari checkpoint` writes one checkpoint: the `--body` text (a file, or `-`
-for standard input) and the `--source` transcript:
+for standard input) and the `--source` session file:
 
 ```shell
-vartari checkpoint --label «label» --body «body.md» --session «id» --source «transcript.jsonl»
+vartari checkpoint --label «label» --body «body.md» --session «id» --source «session.jsonl»
 ```
 
-- `--source` is the session's Claude Code transcript (JSONL); its units are
+- `--source` is the session's Claude Code transcript or Pi session file (JSONL),
+  recognised from its first record. Leave it out for any other agent. Its units are
   ingested verbatim, in their own transaction, before the staged notes
   compile, and a rerun adds no duplicate unit.
 - The body becomes one model-channel unit in a container of kind
@@ -190,7 +221,7 @@ vartari checkpoint --label «label» --body «body.md» --session «id» --sourc
   the accepted view: `total`, `no_annotation` (no `om:annotates` names the
   unit) and `no_derived_assertion` (no assertion has `prov:wasDerivedFrom`
   the unit); with `--source`, `sessions` gives the same counts per
-  `container_identifier` of the transcript. Report only: the exit code does
+  `container_identifier` of the session. Report only: the exit code does
   not depend on them, since units ingested by this checkpoint carry no
   annotation yet.
 - Resume a label at session start with `vartari resume --label «label»`:
@@ -303,8 +334,8 @@ vartari export «new file.json»
 ## Store
 
 `--store «dir»`, else `$VARTARI_STORE`; with neither, every command is refused
-with a JSON `error` and exit `2`. There is no default store. The live store, the
-memory this work runs on, is `~/.local/share/vartari/dogfood`: name it with
-`$VARTARI_STORE` in the environment the agent runs in, or with `--store`.
+with a JSON `error` and exit `2`. There is no default store: the user names it with
+`$VARTARI_STORE` in the environment the agent runs in. When it is not set, ask the
+user which store to use and never choose a path.
 Tests get a scratch store from `engine/tests/conftest.py`; smoke runs pass a
 scratch `--store`.
