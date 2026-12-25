@@ -7,7 +7,7 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 
 from vartari import __version__
-from vartari.adapters import SourceError, claude_code
+from vartari.adapters import SourceError, transcript
 from vartari.api import (
     CHANNELS,
     DEFAULT_LIMIT,
@@ -162,7 +162,9 @@ def build_parser() -> argparse.ArgumentParser:
     compiled.add_argument("--session", help="session id of the checkpoint unit (default: a local timestamp)")
     compiled.add_argument("--time-limit", type=float, default=DEFAULT_COMPILE_LIMIT_S, help="seconds per block")
     compiled.add_argument(
-        "--source", type=Path, help="session transcript whose units are ingested first, in their own transaction"
+        "--source",
+        type=Path,
+        help="Claude Code transcript or Pi session file whose units are ingested first, in their own transaction",
     )
     resumed = commands.add_parser(
         "resume", parents=[parent], help="the checkpoints under a label, newest first, and the staged notes"
@@ -308,7 +310,7 @@ def run_note(args: argparse.Namespace, store_path: Path) -> int:
 def run_checkpoint(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
     body = None if args.body is None else read_source(args.body)
     root = repository_root(Path.cwd())
-    source = None if args.source is None else claude_code.read(args.source)
+    source = None if args.source is None else transcript.read(args.source)
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
         ingested = None if source is None else write_source(store, source, root)
         sessions = None if source is None else list(dict.fromkeys(unit.container_id for unit in source.units))
