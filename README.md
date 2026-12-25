@@ -59,9 +59,9 @@ An agent started from that terminal passes the variable on to the commands it ru
 
 ## Set up your agent
 
-The file [skills/vartari/SKILL.md](skills/vartari/SKILL.md) tells an agent when to run each command, how to write a claim and what the exit codes mean. It also names the store of its maintainer, so the recipes tell your agent to use the one in `VARTARI_STORE`.
+The file [skills/vartari/SKILL.md](skills/vartari/SKILL.md) tells an agent when to run each command, how to write a claim and what the exit codes mean.
 
-Each recipe has two steps: link the skill, then add a few lines to the instruction file of your project. Replace `retry-work` with a label for your own work.
+Every recipe adds a few lines to the instruction file of your project. The recipes for Claude Code and Pi also link the skill, and the one for Pi sets up a log of what you type. Replace `retry-work` with a label for your own work.
 
 ### Claude Code
 
@@ -79,7 +79,6 @@ Add this to the `CLAUDE.md` of the project you work on:
 
 Use the vartari skill for memory, with the label `retry-work`.
 
-- Use the store in `VARTARI_STORE`, never the path that the skill file names.
 - When a session starts, run `vartari resume --label retry-work`.
 - When I ask you to save or hand over, write a short summary to a file and run `vartari checkpoint --label retry-work --body` with that file and `--source` with the transcript of this session, its JSON Lines (JSONL) file under `~/.claude/projects/`.
 ```
@@ -95,6 +94,23 @@ mkdir -p ~/.agents/skills
 ln -s "$PWD/skills/vartari" ~/.agents/skills/vartari
 ```
 
+A Pi session file does not say whether you typed a message or an extension sent it. Vartari therefore needs a log that states the source of each input. Link the extension that writes it:
+
+```shell
+mkdir -p ~/.pi/agent/extensions
+ln -s "$PWD/extensions/pi-input-log.js" ~/.pi/agent/extensions/pi-input-log.js
+```
+
+The extension does nothing until you name a folder for the logs. Add this to your shell profile, next to `VARTARI_STORE`, then open a new terminal:
+
+```shell
+export VARTARI_INPUT_LOG="$HOME/.local/share/vartari/input-log"
+```
+
+The logs hold your words as plain text, in files that only you can read. [extensions/README.md](extensions/README.md) describes the format and its limits.
+
+Do not put the extension in the `.pi/extensions` folder of a project. Pi loads that folder only after you trust the project. Where Pi cannot ask you, for example when another program runs it over RPC, it skips the extension without a message, unless an earlier choice or a setting trusts the project.
+
 Add this to the `AGENTS.md` of the project you work on:
 
 ```markdown
@@ -102,29 +118,36 @@ Add this to the `AGENTS.md` of the project you work on:
 
 Use the vartari skill for memory, with the label `retry-work`.
 
-- Use the store in `VARTARI_STORE`, never the path that the skill file names.
 - When a session starts, run `vartari resume --label retry-work`.
-- vartari cannot read Pi session files, so do not use `--source`. This replaces what the skill file says about `--source` and `--text`: after each of my messages, stage my exact words with `vartari note --channel user --text`. Never put your own words on that channel.
-- When I ask you to save or hand over, write a short summary to a file and run `vartari checkpoint --label retry-work --body` with that file.
+- When I ask you to save or hand over, write a short summary to a file and run `vartari checkpoint --label retry-work --body` with that file and `--source "$PI_SESSION_FILE"`.
 ```
 
 Start `pi` in that project and work as usual. If the agent does not load the skill by itself, type `/skill:vartari`. This recipe was tested with Pi 1.11.0.
 
 ### Any other agent
 
-The skill file is plain Markdown. If your agent can run shell commands, use the lines from the Pi recipe in its instruction file, and write "the session files of this agent" where it says "Pi session files". Replace the first sentence with the path of the file in your clone:
+The skill file is plain Markdown, so any agent that can run shell commands can follow it. Vartari cannot read the session files of other agents, so the agent stages your words itself. Add this to its instruction file, with the path of the skill file in your clone:
 
 ```markdown
+## Memory
+
 For memory, read and follow /path/to/vartari/skills/vartari/SKILL.md, with the label `retry-work`.
+
+- When a session starts, run `vartari resume --label retry-work`.
+- vartari cannot read the session files of this agent, so do not use `--source`. After each of my messages, write my exact words to a file with your file tool, not with a shell command, and stage them with `vartari note --channel user --text="$(cat words.txt)"`, where `words.txt` is that file. Never put your own words on that channel, nor a message that a script or another agent sent.
+- When I ask you to save or hand over, write a short summary to a file and run `vartari checkpoint --label retry-work --body` with that file.
 ```
+
+The replies of the agent are not saved this way, so this recipe does not link your approval to the proposal it answers. Without that link, a claim stays on the model channel.
 
 ## A session, step by step
 
-This is what the agent does behind the conversation when it stages your words itself, as in the Pi recipe. With Claude Code the order differs. The agent skips step 2 and first runs `vartari checkpoint --source`, which saves your words from the transcript. It then finds the unit with `vartari query`, stages the claim and runs a checkpoint again. You can type it yourself to see how it works. The outputs are real, and `...` marks lines that were cut. Identifiers and times differ on each run, so use the ones you get.
+This is what the agent does behind the conversation when it stages your words itself, as in the recipe for any other agent. With Claude Code and Pi the order differs. The agent skips step 2 and first runs `vartari checkpoint --source`, which saves your words from the session. It then finds the unit with `vartari query`, stages the claim and runs a checkpoint again. You can type it yourself to see how it works. The outputs are real, and `...` marks lines that were cut. Identifiers and times differ on each run, so use the ones you get.
 
-Open a new terminal and use a scratch store in it, so that nothing here reaches your real one:
+Open a new terminal and use a scratch folder and a scratch store in it, so that nothing here reaches your real ones:
 
 ```shell
+cd "$(mktemp -d)"
 export VARTARI_STORE="$(mktemp -d)/store"
 ```
 
@@ -301,7 +324,7 @@ vartari resume --label retry-work
 
 ## Reading memory back
 
-Start with `vartari resume --label`, as in step 7. It shows the checkpoints of one label, newest first, and all notes that still wait, whatever their label. In the output, `journal` lists the waiting notes, and `held` lists the identifiers of texts that the gate did not accept and that can be tried again.
+Start with `vartari resume --label`, as in step 7. It shows the checkpoints of one label, newest first, and all notes that still wait, whatever their label. In the output, `journal` lists the waiting notes, and `held` lists the identifiers of texts that the gate did not accept and that can be tried again, also whatever their label.
 
 For anything else, ask your agent. It writes a query in SPARQL, the query language for linked data, and runs it with `vartari query`. This one asks for every unit on the user channel:
 
@@ -325,6 +348,8 @@ SELECT ?unit WHERE { ?unit om:channel om:userChannel }'
 
 ## Taking the words from the session file
 
+### From Claude Code
+
 Claude Code writes each transcript as a JSONL file, one record per line, under `~/.claude/projects/`. With `--source`, a checkpoint saves your words and the agent's final reply of each turn from that file, so nobody retypes them. Most text the agent writes between tool calls is not saved. It also saves the contents of the files the agent opened with its `Read` tool. Here `session.jsonl` is a copy of one short transcript from that folder, and the store is a new scratch store, made with the same `export` line as before:
 
 ```shell
@@ -347,7 +372,36 @@ vartari checkpoint --label retry-work --source session.jsonl
 
 The two entries under `staged` are one message from the user and one reply from the model. They are already saved, in spite of the name. A second run on the same file adds nothing. An entry under `unclassified` is a record that vartari could not attribute with certainty. Prompts given with `claude -p` end up there and are not saved as your words.
 
-Vartari cannot read a Pi session file yet. Until it can, the agent stages your words with `vartari note --channel user --text`, as the Pi recipe tells it to. The engine does not verify who typed a note, so this is only as exact as the agent is. The replies of the agent are not saved this way, so the recipe does not cover how to link your approval to the proposal it answers. Without that link, a claim stays on the model channel.
+### From Pi
+
+Pi writes each session as a JSONL file under `~/.pi/agent/sessions/`. Inside Pi, the variable `PI_SESSION_FILE` names the file of the current session for the commands that the agent runs. It is empty when you start Pi with `--no-session`, and then there is no file to save from. With `--source`, a checkpoint saves the final reply of the model in each turn from that file, and what you typed from the log in `VARTARI_INPUT_LOG`. Here `pi-session.jsonl` is a copy of one short session:
+
+```shell
+vartari checkpoint --label retry-work --source pi-session.jsonl
+```
+
+```text
+{
+  ...
+  "ingested": {
+    "staged": [
+      "urn:uuid:763a7bd6-6a67-556e-a360-3fc60a282b79",
+      "urn:uuid:ae970e07-f08e-54d3-b82c-801e23bd04e0",
+      "urn:uuid:adab3bdf-b6cf-5de0-afc6-6e52a5d66463",
+      "urn:uuid:09015a5c-86b8-5b2d-a724-04f1c361f2c3"
+    ],
+    "unclassified": [
+      "89e9ffe9",
+      "ce377067"
+    ],
+    "container_hash": "sha256:1f4949b022b6aaa8888928967f6b3bb460d96c643c958de343243bac223374a1"
+  }
+}
+```
+
+The four entries under `staged` are two replies of the model and two messages that were typed. The entries under `unclassified` are the same two messages in the session file. Vartari lists them because that file does not say who wrote them, and it takes your words from the log instead. When none of your words were saved, check that `VARTARI_INPUT_LOG` is set and that the extension is linked. Prompts given with `pi -p` are not logged and are never saved as your words.
+
+A message is linked as your answer to a reply when the session file shows that you typed it after that reply. A message that you send while the model is still answering is saved without that link. The contents of the files the agent opened are not saved.
 
 ## Durable replay
 
@@ -395,7 +449,8 @@ Vartari is at version 0.0.0 and has no release. Its records use the Resource Des
 - SHACL and the reasoner treat silence differently. To SHACL, a required link that is not stated is missing, so the claim is rejected. To the reasoner, what is not stated is only unknown, so it rejects a contradiction but not a gap.
 - SPARQL is used to read, and never to judge whether a claim is true. It answers `vartari query`, and the shapes and the channel rule are partly written in it.
 - The Semantic Web Rule Language (SWRL) is not used.
-- Claude Code transcripts are the only session format it reads. It does not read a Pi session file yet.
+- It reads two session formats: Claude Code transcripts and Pi session files. For any other agent, the agent stages your words itself.
+- For Pi, your words are the inputs that Pi states as `interactive`. That is not proof of a person: a program that types into the screen of Pi gets it too. A prompt on the command line, such as `pi "fix this"`, is saved as your words too, whoever started Pi. [extensions/README.md](extensions/README.md) lists these cases.
 - `vartari export` is not a backup, and there is no import. To back up a store, copy its folder.
 
 ## Development
