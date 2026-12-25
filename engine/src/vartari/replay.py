@@ -14,7 +14,7 @@ from typing import Any
 from dbos import DBOS, DBOSClient, SetWorkflowID, StepInfo, WorkflowHandle, WorkflowStatus
 
 from vartari import journal
-from vartari.adapters import claude_code
+from vartari.adapters import transcript
 from vartari.api import open_store as open_kernel_store
 from vartari.checkpoint import DEFAULT_COMPILE_LIMIT_S, CheckpointResult, checkpoint, note_turtle, resume
 from vartari.ingest import unit_iri, write_source
@@ -192,7 +192,7 @@ def settled(number: int, result: CheckpointResult) -> Outcome:
 
 def ingested(runtime: Runtime, store: Store, root: Path, number: int, step: Mapping[str, str]) -> Outcome:
     checked_text(number, step)
-    source = claude_code.read(Path(step["path"]))
+    source = transcript.read(Path(step["path"]))
     units = [unit_iri(source, unit) for unit in source.units]
     if all(store.record_entry(iri) is not None for iri in units) and not journal.staged_entries(runtime.store_path):
         return Outcome(0, skipped=True)

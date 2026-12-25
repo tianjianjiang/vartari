@@ -62,9 +62,10 @@ def blocks_text(content: object) -> str:
         return content
     if not isinstance(content, list):
         return ""
-    return "".join(
-        block.get("text", "") for block in content if isinstance(block, dict) and block.get("type") == "text"
-    )
+    texts = [block.get("text", "") for block in content if isinstance(block, dict) and block.get("type") == "text"]
+    if not all(isinstance(text, str) for text in texts):
+        raise SourceError("a text block holds no string")
+    return "".join(texts)
 
 
 def date_time(value: object) -> str:
@@ -348,7 +349,10 @@ def replying(unit: SourceUnit, record: dict, records: dict[str, dict], model_pos
 
 
 def read(path: Path) -> SourceRead:
-    complete = complete_lines(path)
+    return read_complete(complete_lines(path))
+
+
+def read_complete(complete: bytes) -> SourceRead:
     records = [
         (number, parsed_record(number, line))
         for number, line in enumerate(complete.decode("utf-8").split("\n"), start=1)
