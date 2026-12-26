@@ -10,7 +10,10 @@ from vartari.adapters import claude_code
 from vartari.orca_repair import content_hash, transcript_records
 
 DEFAULT_DATABASE = Path.home() / "Library/Application Support/orca/agent-session-domain.db"
-CURRENT_ROWS = "select message_id, payload_json from journal_submission_attempts where current = 1"
+CURRENT_ROWS = (
+    "select message_id, payload_json, json_extract(admission_body_json, '$.typedBy.by') "
+    "from journal_submission_attempts where current = 1"
+)
 PROVIDER = "claude"
 BY_UUID = "uuid"
 BY_SOURCE_UUID = "source_uuid"
@@ -34,15 +37,17 @@ def read_only(database: Path) -> sqlite3.Connection:
     return sqlite3.connect(f"file:{quote(str(database.absolute()))}?mode=ro", uri=True)
 
 
-def journal_rows(database: Path) -> list[tuple[str, dict]]:
+def journal_rows(database: Path) -> list[tuple[str, dict, str | None]]:
     if not database.is_file():
         raise FileNotFoundError(f"no Orca database at {database}")
     with contextlib.closing(read_only(database)) as connection:
         fetched = connection.execute(CURRENT_ROWS).fetchall()
-    return [(message_id, json.loads(payload)) for message_id, payload in fetched]
+    return [(message_id, json.loads(payload), typed_by) for message_id, payload, typed_by in fetched]
 
 
-def snapshot_row(message_id: str, payload: dict, session: str, index: dict[str, tuple[str, str]]) -> dict | None:
+def snapshot_row(
+    message_id: str, payload: dict, typed_by: str | None, session: str, index: dict[str, tuple[str, str]]
+) -> dict | None:
     parts = str(payload.get("providerItemId") or "").split(":")
     if len(parts) != 3 or parts[0] != PROVIDER or parts[1] != session or parts[2] not in index:
         return None
@@ -52,6 +57,7 @@ def snapshot_row(message_id: str, payload: dict, session: str, index: dict[str, 
         "message_id": message_id,
         "origin": payload.get("origin"),
         "source_kind": source.get("kind") if isinstance(source, dict) else None,
+        "typed_by": typed_by,
         "record_uuid": record_uuid,
         "joined_via": joined_via,
     }
@@ -63,7 +69,10 @@ def take_snapshot(transcript: Path, database: Path, destination: Path) -> None:
     complete = claude_code.complete_lines(transcript)
     session = transcript.stem
     index = join_index(transcript_records(complete))
-    rows = [snapshot_row(message_id, payload, session, index) for message_id, payload in journal_rows(database)]
+    rows = [
+        snapshot_row(message_id, payload, typed_by, session, index)
+        for message_id, payload, typed_by in journal_rows(database)
+    ]
     taken = {
         "transcript": {"session_id": session, "sha256": content_hash(complete)},
         "rows": sorted(

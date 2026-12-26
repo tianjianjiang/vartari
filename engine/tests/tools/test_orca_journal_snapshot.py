@@ -1,5 +1,7 @@
+import contextlib
 import hashlib
 import json
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -31,17 +33,33 @@ def test_should_write_only_the_fields_rule_one_uses_and_no_message_text(snapshot
     assert set(taken) == {"transcript", "rows"}
     assert set(taken["transcript"]) == {"session_id", "sha256"}
     assert {frozenset(row) for row in taken["rows"]} == {
-        frozenset({"message_id", "origin", "source_kind", "record_uuid", "joined_via"})
+        frozenset({"message_id", "origin", "source_kind", "typed_by", "record_uuid", "joined_via"})
     }
     assert "synthetic" not in snapshot.read_text(encoding="utf-8")
 
 
 def test_should_snapshot_only_current_rows_that_join_to_the_transcript(snapshot: Path) -> None:
     rows = json.loads(snapshot.read_text(encoding="utf-8"))["rows"]
-    assert sorted(row["message_id"] for row in rows) == sorted(f"m-{n}" for n in range(1, 11))
+    assert sorted(row["message_id"] for row in rows) == sorted(f"m-{n}" for n in range(1, 14))
     joined = {row["record_uuid"]: row["joined_via"] for row in rows}
     assert joined["q-typed"] == "source_uuid"
     assert joined["a-typed"] == "uuid"
+
+
+def test_should_record_who_orca_says_typed_each_message_and_null_when_it_says_nothing(snapshot: Path) -> None:
+    rows = json.loads(snapshot.read_text(encoding="utf-8"))["rows"]
+    typed_by = {row["message_id"]: row["typed_by"] for row in rows}
+    assert (typed_by["m-1"], typed_by["m-11"], typed_by["m-13"], typed_by["m-12"]) == ("host", "device", "agent", None)
+
+
+def test_should_record_null_for_a_row_without_an_admission_body(
+    tmp_path: Path, transcript: Path, database: Path
+) -> None:
+    with contextlib.closing(sqlite3.connect(database)) as connection, connection:
+        connection.execute("update journal_submission_attempts set admission_body_json = null")
+    destination = tmp_path / "no-body.json"
+    take_snapshot(transcript, database, destination)
+    assert {row["typed_by"] for row in json.loads(destination.read_text(encoding="utf-8"))["rows"]} == {None}
 
 
 def test_should_record_the_transcript_hash_in_the_snapshot(transcript: Path, snapshot: Path) -> None:

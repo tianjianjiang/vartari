@@ -180,7 +180,7 @@ def build_parser() -> argparse.ArgumentParser:
     repaired = commands.add_parser(
         "repair-orca-prompts",
         parents=[parent],
-        help="ingest as user units the Orca chat prompts of a transcript that Orca's journal shows a person typed",
+        help="ingest as user units the Orca chat prompts of a transcript that Orca's journal marks as typed",
     )
     repaired.add_argument("--source", type=Path, required=True, help="session transcript written by an Orca chat")
     repaired.add_argument(

@@ -132,7 +132,7 @@ omsh:SnapshotUseShape a sh:NodeShape ;
     sh:property [ sh:path prov:used ; sh:minCount 1 ; sh:maxCount 1 ; sh:node omsh:JournalSnapshotShape ] .
 
 omsh:JournalSnapshotShape a sh:NodeShape ;
-    rdfs:comment "A journal snapshot names its own content address, the content hash of the transcript it was taken against, and the journal facts the classification used." ;
+    rdfs:comment "A journal snapshot names its own content address, the content hash of the transcript it was taken against, and the message identifier, origin and source kind the journal records. The classification also reads who typed the message, which stays in the snapshot file that the content address names." ;
     sh:class prov:Entity ;
     sh:closed true ; sh:ignoredProperties ( rdf:type owl:sameAs ) ;
     sh:property [ sh:path om:contentAddress ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ; sh:pattern "^sha256:[0-9a-f]{64}$" ] ;

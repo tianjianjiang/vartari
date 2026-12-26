@@ -71,20 +71,26 @@ RECORDS = [
     prompt("human-origin", "synthetic stamped prompt", origin={"kind": "human"}),
     queued("q-typed", "q-typed-source", "synthetic queued prompt"),
     queued("q-mail", "q-mail-source", f"{MAIL_PREFIX}\nsynthetic queued mail"),
+    prompt("a-device", "synthetic prompt typed on a paired device"),
+    prompt("g-launch", "synthetic launch prompt"),
+    prompt("g-agent", "synthetic prompt an agent sent as a client"),
 ]
 
 JOURNAL = [
-    ("m-1", "a-typed", "client", "user"),
-    ("m-2", "a-absent-kind", "client", None),
-    ("m-3", "b-mail", "host", "agent"),
-    ("m-4", "c-client-prefix", "client", "user"),
-    ("m-5", "d-host-user", "host", "user"),
-    ("m-6", "d-host-absent", "host", None),
-    ("m-7", "conflict", "client", "user"),
-    ("m-8", "conflict", "host", "agent"),
-    ("m-9", "q-typed-source", "client", "user"),
-    ("m-10", "q-mail-source", "host", "agent"),
-    ("m-11", "not-in-transcript", "client", "user"),
+    ("m-1", "a-typed", "client", "user", "host"),
+    ("m-2", "a-absent-kind", "client", None, "host"),
+    ("m-3", "b-mail", "host", "agent", None),
+    ("m-4", "c-client-prefix", "client", "user", "host"),
+    ("m-5", "d-host-user", "host", "user", None),
+    ("m-6", "d-host-absent", "host", None, "host"),
+    ("m-7", "conflict", "client", "user", "host"),
+    ("m-8", "conflict", "host", "agent", None),
+    ("m-9", "q-typed-source", "client", "user", "host"),
+    ("m-10", "q-mail-source", "host", "agent", None),
+    ("m-11", "a-device", "client", "user", "device"),
+    ("m-12", "g-launch", "client", "user", None),
+    ("m-13", "g-agent", "client", "user", "agent"),
+    ("m-14", "not-in-transcript", "client", "user", "host"),
 ]
 
 EXPECTED_CASES = {
@@ -99,6 +105,9 @@ EXPECTED_CASES = {
     "conflict": "conflict",
     "q-typed": "a",
     "q-mail": "b",
+    "a-device": "a",
+    "g-launch": "g",
+    "g-agent": "g",
 }
 
 
@@ -109,13 +118,13 @@ def write_transcript(directory: Path, records: list[dict[str, object]]) -> Path:
     return path
 
 
-def write_journal(path: Path, rows: list[tuple[str, str, str, str | None]], session: str = SESSION) -> Path:
+def write_journal(path: Path, rows: list[tuple[str, str, str, str | None, str | None]], session: str = SESSION) -> Path:
     connection = sqlite3.connect(path)
     connection.execute(
         "create table journal_submission_attempts (message_id text not null, current integer not null, "
-        "payload_json text not null)"
+        "admission_body_json text, payload_json text not null)"
     )
-    for message_id, record_uuid, origin, kind in rows:
+    for message_id, record_uuid, origin, kind, typed_by in rows:
         payload: dict[str, object] = {
             "origin": origin,
             "providerItemId": f"claude:{session}:{record_uuid}",
@@ -123,11 +132,15 @@ def write_journal(path: Path, rows: list[tuple[str, str, str, str | None]], sess
         }
         if kind is not None:
             payload["source"] = {"kind": kind}
+        admission: dict[str, object] = {"blocks": [{"type": "text", "text": "synthetic journal text"}]}
+        if typed_by is not None:
+            admission["typedBy"] = {"by": typed_by}
         connection.execute(
-            "insert into journal_submission_attempts values (?, 1, ?)", (message_id, json.dumps(payload))
+            "insert into journal_submission_attempts values (?, 1, ?, ?)",
+            (message_id, json.dumps(admission), json.dumps(payload)),
         )
     connection.execute(
-        "insert into journal_submission_attempts values (?, 0, ?)",
+        "insert into journal_submission_attempts values (?, 0, null, ?)",
         ("m-stale", json.dumps({"origin": "client", "providerItemId": f"claude:{session}:f-no-row"})),
     )
     connection.commit()
@@ -160,7 +173,7 @@ def test_should_classify_every_candidate_record_by_rule_one(transcript: Path, sn
 def test_should_produce_a_user_unit_only_for_case_a(transcript: Path, snapshot: Path) -> None:
     repaired = orca_repair.repair(transcript, snapshot)
     units = {unit.position: unit for unit in repaired.source.units}
-    assert set(units) == {"a-typed", "a-absent-kind", "q-typed"}
+    assert set(units) == {"a-typed", "a-absent-kind", "q-typed", "a-device"}
     assert {unit.channel for unit in units.values()} == {"user"}
     assert units["a-typed"].text == "synthetic typed prompt one"
     assert units["q-typed"].text == "synthetic queued prompt"
@@ -195,7 +208,7 @@ def test_should_make_no_user_unit_of_mail_behind_white_space_or_a_block_of_the_h
         else prompt("mail", "", message={"role": "user", "content": content})
     )
     transcript = write_transcript(tmp_path / "projects", [record])
-    row = ("m-1", "mail-source" if queue else "mail", "client", "user")
+    row = ("m-1", "mail-source" if queue else "mail", "client", "user", "host")
     database = write_journal(tmp_path / "journal.db", [row])
     taken = tmp_path / "snapshot.json"
     take_snapshot(transcript, database, taken)
@@ -204,7 +217,59 @@ def test_should_make_no_user_unit_of_mail_behind_white_space_or_a_block_of_the_h
     assert repaired.source.unclassified == ("mail",)
 
 
-def test_should_list_cases_c_d_f_and_conflicting_rows_as_unclassified(transcript: Path, snapshot: Path) -> None:
+def repaired_from(tmp_path: Path, *typed_by: str | None) -> orca_repair.Repair:
+    transcript = write_transcript(tmp_path / "projects", [prompt("sent", "synthetic prompt")])
+    rows = [(f"m-{number}", "sent", "client", "user", value) for number, value in enumerate(typed_by)]
+    taken = tmp_path / "snapshot.json"
+    take_snapshot(transcript, write_journal(tmp_path / "journal.db", rows), taken)
+    return orca_repair.repair(transcript, taken)
+
+
+def test_should_make_no_user_unit_of_a_launch_prompt_orca_does_not_mark_as_typed(tmp_path: Path) -> None:
+    repaired = repaired_from(tmp_path, None)
+    assert repaired.source.units == ()
+    assert repaired.cases == {"sent": "g"}
+    assert repaired.source.unclassified == ("sent",)
+
+
+@pytest.mark.parametrize("typed_by", ["host", "device"])
+def test_should_make_a_user_unit_of_a_prompt_typed_at_the_host_or_on_a_device(tmp_path: Path, typed_by: str) -> None:
+    repaired = repaired_from(tmp_path, typed_by)
+    assert [unit.text for unit in repaired.source.units] == ["synthetic prompt"]
+    assert repaired.cases == {"sent": "a"}
+    assert repaired.source.unclassified == ()
+
+
+@pytest.mark.parametrize("typed_by", ["agent", "a value Orca adds later"])
+def test_should_make_no_user_unit_of_a_prompt_any_other_sender_typed(tmp_path: Path, typed_by: str) -> None:
+    repaired = repaired_from(tmp_path, typed_by)
+    assert repaired.source.units == ()
+    assert repaired.cases == {"sent": "g"}
+    assert repaired.source.unclassified == ("sent",)
+
+
+@pytest.mark.parametrize("typed_by", [("host", None), (None, "host")])
+def test_should_make_no_user_unit_when_only_one_of_two_rows_is_marked_as_typed(
+    tmp_path: Path, typed_by: tuple[str | None, str | None]
+) -> None:
+    repaired = repaired_from(tmp_path, *typed_by)
+    assert repaired.source.units == ()
+    assert repaired.cases == {"sent": "g"}
+
+
+def test_should_refuse_a_snapshot_the_old_tool_took_without_the_typed_by_key(
+    tmp_path: Path, transcript: Path, snapshot: Path
+) -> None:
+    taken = json.loads(snapshot.read_text(encoding="utf-8"))
+    for row in taken["rows"]:
+        del row["typed_by"]
+    old = tmp_path / "old.json"
+    old.write_text(json.dumps(taken), encoding="utf-8")
+    with pytest.raises(SourceError, match="typed_by.*Take a new snapshot"):
+        orca_repair.repair(transcript, old)
+
+
+def test_should_list_cases_c_d_f_g_and_conflicting_rows_as_unclassified(transcript: Path, snapshot: Path) -> None:
     repaired = orca_repair.repair(transcript, snapshot)
     assert set(repaired.source.unclassified) == {
         "c-client-prefix",
@@ -212,6 +277,8 @@ def test_should_list_cases_c_d_f_and_conflicting_rows_as_unclassified(transcript
         "d-host-absent",
         "f-no-row",
         "conflict",
+        "g-launch",
+        "g-agent",
     }
 
 
@@ -422,7 +489,7 @@ def test_should_write_the_case_a_units_once_and_nothing_on_a_rerun(
     store = tmp_path / "store"
     code, first = run_repair(capsys, store, repository, transcript, snapshot)
     assert code == cli.EXIT_OK, first
-    assert len(first["staged"]) == 3
+    assert len(first["staged"]) == 4
     assert first["cases"] == EXPECTED_CASES
     assert first["validation"]["conforms"] is True
     assert first["snapshot"]["sha256"] == f"sha256:{hashlib.sha256(snapshot.read_bytes()).hexdigest()}"
