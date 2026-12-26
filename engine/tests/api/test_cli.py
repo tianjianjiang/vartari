@@ -18,7 +18,7 @@ from tests.api.test_query import ANNOTATIONS, CONFIRMATIONS, NO_ANSWER_VARIABLE,
 from tests.kernel.support import open_kernel_store, split_example
 from tests.kernel.test_gate import EXAMPLE_ORDER, extraction_graph, seed_units
 from vartari import __version__, cli
-from vartari.api import open_store
+from vartari.api import open_store, unit_text
 from vartari.kernel.gate import Kernel
 from vartari.store.states import RecordState
 
@@ -74,6 +74,29 @@ def test_should_write_find_and_audit_a_text_unit(
     code, audited = run(capsys, ["audit", unit_iri, "--store", store], stub_kernel)
     assert code == 0
     assert audited["states"][unit_iri]["state"] == "accepted"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected", "replaced"),
+    [
+        ("cut \ud83d", "cut \ufffd", 1),
+        ("\ude00 rest", "\ufffd rest", 1),
+        ("a \ud83d b \ude00 c", "a \ufffd b \ufffd c", 2),
+        ("whole \U0001f600 pair", "whole \U0001f600 pair", 0),
+    ],
+)
+def test_should_replace_each_unpaired_surrogate_of_a_proposed_text_and_report_it(
+    tmp_path: Path, stub_kernel: Kernel, capsys: pytest.CaptureFixture[str], text: str, expected: str, replaced: int
+) -> None:
+    repository = git_repository(tmp_path / "repo")
+    store = tmp_path / "store"
+    arguments = ["propose_records", "--text", text, "--channel", "model", "--session", "s-1", "--store", str(store)]
+    code, proposed = run(capsys, arguments, stub_kernel, repository)
+    assert code == 0, proposed
+    [unit_iri] = proposed["records"]
+    with open_store(store) as opened:
+        assert unit_text(opened, unit_iri) == expected
+    assert proposed.get("replaced", []) == ([{"record": unit_iri, "code_points": replaced}] if replaced else [])
 
 
 def test_should_filter_search_by_repository_path(

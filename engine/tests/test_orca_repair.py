@@ -15,7 +15,7 @@ from rdflib.namespace import PROV
 from tools.orca_journal_snapshot import take_snapshot
 from vartari import cli, ingest, orca_repair
 from vartari.adapters import SnapshotUse, SourceError, SourceUnit, claude_code
-from vartari.api import open_store
+from vartari.api import open_store, unit_text
 from vartari.kernel.shacl_warm import full_validation, load_shapes
 from vartari.kernel.tbox import OM
 from vartari.ontology import tbox_graph
@@ -476,6 +476,24 @@ def run_repair(
 def entry_count(store: Path) -> int:
     with open_store(store) as opened:
         return len(opened.entries())
+
+
+def test_should_replace_an_unpaired_surrogate_of_a_repaired_prompt_and_list_its_record(
+    tmp_path: Path, repository: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    transcript = tmp_path / f"{SESSION}.jsonl"
+    transcript.write_text(json.dumps(prompt("sent", "cut \ud83d")) + "\n", encoding="utf-8")
+    taken = tmp_path / "snapshot.json"
+    take_snapshot(
+        transcript, write_journal(tmp_path / "journal.db", [("m-1", "sent", "client", "user", "host")]), taken
+    )
+    store = tmp_path / "store"
+    code, repaired = run_repair(capsys, store, repository, transcript, taken)
+    assert code == cli.EXIT_OK, repaired
+    [record] = repaired["staged"]
+    assert repaired["replaced"] == [{"position": "sent", "record": record, "code_points": 1}]
+    with open_store(store) as opened:
+        assert unit_text(opened, record) == "cut \ufffd"
 
 
 def test_should_write_the_case_a_units_once_and_nothing_on_a_rerun(

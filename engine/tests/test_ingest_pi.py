@@ -79,6 +79,22 @@ def test_should_replay_the_ingest_of_a_pi_session_with_its_input_log(
     ]
 
 
+def test_should_replace_an_unpaired_surrogate_of_a_pi_reply_and_of_a_logged_input(
+    tmp_path: Path, repository: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    store = tmp_path / "store"
+    typed = logged(0, "typed \ude00 \U0001f600")
+    monkeypatch.setenv("VARTARI_INPUT_LOG", str(write_log(tmp_path / "log", [typed])))
+    source = session_file(tmp_path, [ENTRIES[0], reply("a1", "u1", 2, "reply \ud83d")])
+    arguments = ("checkpoint", "--label", "pi", "--source", str(source), "--store", str(store))
+    ingested = run(capsys, repository, *arguments)["ingested"]
+    assert stored_texts(store, ingested["staged"]) == ["reply \ufffd", "typed \ufffd \U0001f600"]
+    assert ingested["replaced"] == [
+        {"position": position, "record": record, "code_points": 1}
+        for position, record in zip(["a1", f"input:1:{typed['time']}"], ingested["staged"], strict=True)
+    ]
+
+
 def queried(capsys: pytest.CaptureFixture[str], repository: Path, store: Path, pattern: str) -> list[dict]:
     query = f"PREFIX om: <{OM}> PREFIX as: <{AS}> SELECT ?unit WHERE {{ {pattern} }}"
     return run(capsys, repository, "query", query, "--store", str(store))["units"]

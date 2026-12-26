@@ -69,17 +69,51 @@ def test_should_refuse_a_transcript_with_a_malformed_complete_line_and_write_not
     assert entry_count(store) == 0
 
 
-def test_should_refuse_a_transcript_whose_unit_text_holds_an_unpaired_surrogate_and_write_nothing(
+CUT_TEXTS = {
+    "u-high": ("cut \ud83d", "cut \ufffd", 1),
+    "u-low": ("\ude00 rest", "\ufffd rest", 1),
+    "u-pair": ("whole \U0001f600 pair", "whole \U0001f600 pair", 0),
+    "u-two": ("a \ud83d b \ude00 c", "a \ufffd b \ufffd c", 2),
+    "u-none": ("逐字 plain", "逐字 plain", 0),
+}
+
+
+def test_should_replace_each_unpaired_surrogate_of_a_transcript_and_list_its_record(
     tmp_path: Path, repository: Path, transcript: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     store = tmp_path / "store"
-    record = {"sessionId": SESSION_ID, "uuid": "u-cut", "timestamp": NOW, **typed_message("cut \ud83d")}
     with transcript.open("a", encoding="utf-8") as appended:
-        appended.write(json.dumps(record) + "\n")
-    code, refused = run_ingest(capsys, store, repository, transcript)
-    assert code == cli.EXIT_REFUSED, refused
-    assert "u-cut" in refused["error"]
-    assert entry_count(store) == 0
+        for uuid, (text, _, _) in CUT_TEXTS.items():
+            record = {"sessionId": SESSION_ID, "uuid": uuid, "timestamp": NOW, **typed_message(text)}
+            appended.write(json.dumps(record) + "\n")
+    source = claude_code.read(transcript)
+    iris = {unit.position: ingest.unit_iri(source, unit) for unit in source.units}
+    code, ingested = run_ingest(capsys, store, repository, transcript)
+    assert code == cli.EXIT_OK, ingested
+    with open_store(store) as opened:
+        stored = {
+            uuid: opened.content(opened.record_entry(iris[uuid]).content_sha256).decode("utf-8") for uuid in CUT_TEXTS
+        }
+    assert {uuid: [ord(point) for point in text] for uuid, text in stored.items()} == {
+        uuid: [ord(point) for point in expected] for uuid, (_, expected, _) in CUT_TEXTS.items()
+    }
+    listed = [
+        {"position": uuid, "record": iris[uuid], "code_points": replaced}
+        for uuid, (_, _, replaced) in CUT_TEXTS.items()
+        if replaced
+    ]
+    assert ingested["replaced"] == listed
+    code, again = run_ingest(capsys, store, repository, transcript)
+    assert code == cli.EXIT_OK, again
+    assert (again["staged"], again["replaced"]) == ([], listed)
+
+
+def test_should_list_no_replacement_when_no_text_holds_an_unpaired_surrogate(
+    tmp_path: Path, repository: Path, transcript: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    code, ingested = run_ingest(capsys, tmp_path / "store", repository, transcript)
+    assert code == cli.EXIT_OK, ingested
+    assert "replaced" not in ingested
 
 
 def test_should_report_the_records_no_listed_class_covers_as_unclassified(
