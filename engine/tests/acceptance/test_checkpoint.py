@@ -1,4 +1,5 @@
 import contextlib
+import io
 import json
 from collections.abc import Callable, Iterator
 from contextlib import AbstractContextManager
@@ -8,7 +9,7 @@ import pytest
 
 from tests.acceptance.support import dialogue_act, function_class, new_iri, turtle
 from vartari import cli
-from vartari.api import open_store
+from vartari.api import open_store, unit_text
 from vartari.checkpoint import VALIDATION_RECORD, engine_sha256, resume, write_checkpoint
 from vartari.kernel.gate import Kernel
 from vartari.ontology import tbox_graph
@@ -92,6 +93,81 @@ def test_note_stages_a_turn_without_the_kernel_or_the_ledger(
     note_text(capsys, counter, store, repository, USER_TURN, "user")
     assert counter.opened == 0
     assert not (store / "ledger.db").exists() or chain_length(store) == 0
+
+
+def test_note_stages_every_turtle_record_after_a_comment_that_ends_in_a_carriage_return(
+    tmp_path: Path, repository: Path, counter: KernelCounter, capsys: pytest.CaptureFixture[str]
+) -> None:
+    records = [f"urn:uuid:0b0b0b0b-0000-4000-8000-00000000000{number}" for number in (1, 2)]
+    acts = [turtle(dialogue_act(record, new_iri(), function_class(tbox_graph(), "Inform"))) for record in records]
+    data = f"{acts[0]}\n# a comment\r{acts[1]}".replace("\n", "\r").encode()
+    block = tmp_path / "acts.ttl"
+    block.write_bytes(data)
+    code, staged = run(capsys, ["note", str(block), "--store", str(tmp_path / "store")], counter.opener(), repository)
+    assert code == 0, staged
+    assert sorted(staged["staged"]) == records
+
+
+def test_note_and_checkpoint_body_replace_each_unpaired_surrogate_and_report_it(
+    tmp_path: Path,
+    repository: Path,
+    counter: KernelCounter,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = tmp_path / "store"
+    note = ["note", "--text", "a \ud83d b \ude00 \U0001f600", "--channel", "user", "--session", "s-1"]
+    code, noted = run(capsys, [*note, "--store", str(store)], counter.opener(), repository)
+    assert code == 0, noted
+    [unit] = noted["staged"]
+    assert noted["replaced"] == [{"record": unit, "code_points": 2}]
+    monkeypatch.setattr("sys.stdin", io.StringIO("body \ud83d \U0001f600"))
+    saved = ["checkpoint", "--label", LABEL, "--body", "-", "--session", "s-1", "--store", str(store)]
+    code, compiled = run(capsys, saved, counter.opener(), repository)
+    assert code == 0, compiled
+    assert compiled["replaced"] == [{"record": compiled["checkpoint"], "code_points": 1}]
+    with open_store(store) as opened:
+        assert unit_text(opened, unit) == "a \ufffd b \ufffd \U0001f600"
+        assert unit_text(opened, compiled["checkpoint"]) == "body \ufffd \U0001f600"
+
+
+@pytest.mark.parametrize("from_standard_input", [False, True])
+def test_checkpoint_body_keeps_every_line_break_of_its_source(
+    tmp_path: Path,
+    repository: Path,
+    counter: KernelCounter,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+    from_standard_input: bool,
+) -> None:
+    store = tmp_path / "store"
+    text = "first\r\nsecond\rthird\n"
+    body = tmp_path / "body.md"
+    body.write_bytes(text.encode("utf-8"))
+    monkeypatch.setattr("sys.stdin", io.StringIO(text, newline=""))
+    source = "-" if from_standard_input else str(body)
+    saved = ["checkpoint", "--label", LABEL, "--body", source, "--session", "s-1", "--store", str(store)]
+    code, compiled = run(capsys, saved, counter.opener(), repository)
+    assert code == 0, compiled
+    with open_store(store) as opened:
+        assert unit_text(opened, compiled["checkpoint"]) == text
+
+
+def test_checkpoint_reports_the_replaced_surrogates_of_a_body_that_timed_out(
+    tmp_path: Path,
+    repository: Path,
+    counter: KernelCounter,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    store = tmp_path / "store"
+    monkeypatch.setattr("sys.stdin", io.StringIO("body \ud83d"))
+    saved = ["checkpoint", "--label", LABEL, "--body", "-", "--time-limit", "0.000001", "--store", str(store)]
+    code, compiled = run(capsys, saved, counter.opener(), repository)
+    assert code == 1, compiled
+    assert compiled["checkpoint"] is None
+    [held] = compiled["checkpoint_block"]["records"]
+    assert compiled["replaced"] == [{"record": held, "code_points": 1}]
 
 
 def test_note_refuses_turtle_that_does_not_parse_and_stages_nothing(

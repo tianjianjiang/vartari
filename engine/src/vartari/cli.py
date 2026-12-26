@@ -42,10 +42,12 @@ from vartari.ontology import OntologyParseError, tbox_graph
 from vartari.orca_repair import repair_in_scope
 from vartari.read import QueryShapeError
 from vartari.reingest import reingest
+from vartari.scalar_text import scalar_value_text
 from vartari.store.chain import Verdict
 from vartari.store.store import StoreError, local_now
 
 STDIN_SOURCE = "-"
+KEEP_LINE_BREAKS = ""
 EXIT_OK = 0
 EXIT_NOT_ACCEPTED = 1
 EXIT_REFUSED = 2
@@ -205,10 +207,15 @@ def emit(payload: dict[str, object]) -> None:
     sys.stdout.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
 
 
-def read_source(source: str | None) -> str:
+def read_source(source: str | None, newline: str | None = None) -> str:
     if source is None or source == STDIN_SOURCE:
         return sys.stdin.read()
-    return Path(source).read_text(encoding="utf-8")
+    with Path(source).open(encoding="utf-8", newline=newline) as opened:
+        return opened.read()
+
+
+def replaced_json(record_iri: str, code_points: int) -> dict[str, object]:
+    return {"replaced": [{"record": record_iri, "code_points": code_points}]} if code_points else {}
 
 
 def require_text_options(args: argparse.Namespace) -> None:
@@ -231,10 +238,13 @@ def run_propose(args: argparse.Namespace, store_path: Path, open_kernel: KernelO
         if args.text is not None:
             root = repository_root(Path.cwd())
             session = args.session or local_now()
-            result = propose_text(kernel, store, args.text, args.channel, root, session, args.responds_to)
+            text, count = scalar_value_text(args.text)
+            result = propose_text(kernel, store, text, args.channel, root, session, args.responds_to)
+            replaced = replaced_json(result.records[0], count)
         else:
             result = propose_turtle(kernel, store, data or "")
-    emit(result.to_json())
+            replaced = {}
+    emit({**result.to_json(), **replaced})
     return EXIT_OK if result.verdict is Verdict.ACCEPTED else EXIT_NOT_ACCEPTED
 
 
@@ -297,10 +307,11 @@ def run_note(args: argparse.Namespace, store_path: Path) -> int:
     require_text_options(args)
     if args.text is not None:
         root = repository_root(Path.cwd())
+        text, count = scalar_value_text(args.text)
         staged = note_text(
-            store_path, args.text, args.channel, root, args.session or local_now(), args.responds_to, args.observed_at
+            store_path, text, args.channel, root, args.session or local_now(), args.responds_to, args.observed_at
         )
-        emit({"staged": [staged.iri], "observed_at": staged.observed_at})
+        emit({"staged": [staged.iri], "observed_at": staged.observed_at, **replaced_json(staged.iri, count)})
         return EXIT_OK
     block, records = note_turtle(store_path, read_source(args.source), tbox_facts(tbox_graph()))
     emit({"staged": list(records), "block": block.iri, "observed_at": block.observed_at})
@@ -308,7 +319,9 @@ def run_note(args: argparse.Namespace, store_path: Path) -> int:
 
 
 def run_checkpoint(args: argparse.Namespace, store_path: Path, open_kernel: KernelOpener) -> int:
-    body = None if args.body is None else read_source(args.body)
+    body, count = (
+        (None, 0) if args.body is None else scalar_value_text(read_source(args.body, newline=KEEP_LINE_BREAKS))
+    )
     root = repository_root(Path.cwd())
     source = None if args.source is None else transcript.read(args.source)
     with open_kernel() as kernel, open_store(store_path, kernel) as store:
@@ -317,7 +330,8 @@ def run_checkpoint(args: argparse.Namespace, store_path: Path, open_kernel: Kern
         result = checkpoint(
             kernel, store, store_path, args.label, body, root, args.session or local_now(), args.time_limit, sessions
         )
-    emit({**result.to_json(), "ingested": None if ingested is None else ingested.to_json()})
+    replaced = {} if result.written is None else replaced_json(result.written.records[0], count)
+    emit({**result.to_json(), **replaced, "ingested": None if ingested is None else ingested.to_json()})
     if result.braked:
         return EXIT_BRAKE
     return EXIT_OK if result.compiled else EXIT_NOT_ACCEPTED

@@ -221,6 +221,25 @@ vartari checkpoint --label «label» --body «body.md» --session «id» --sourc
   recognised from its first record. Leave it out for any other agent. Its units are
   ingested verbatim, in their own transaction, before the staged notes
   compile, and a rerun adds no duplicate unit.
+- Verbatim is defined on Unicode code points: a unit holds the same sequence
+  of code points as its source, except that each surrogate code point
+  (U+D800 to U+DFFF) that is not part of a pair is replaced by U+FFFD, as the
+  WHATWG Infra Standard converts a string into a scalar value string
+  (https://infra.spec.whatwg.org/). A pair stands within one string of the
+  source: halves in two text blocks are both unpaired. Such a code point
+  arises when a program cuts a string between the two halves of a pair.
+- The same rule holds for `--body` and for the `--text` of `note` and
+  `propose_records`. There it also applies to bytes that are not UTF-8 in an
+  argument, and in standard input where the locale lets them through: each
+  such byte becomes U+FFFD, so encode the words as UTF-8 first. A `--body`
+  file that is not UTF-8 is refused.
+- In the output, `replaced` lists each changed text with `record`, the IRI of
+  its unit, and `code_points`, the number replaced. A command that stops with
+  an `error` lists none, though the text can already be stored. For
+  `--source` it stands under `ingested`, each item also has the `position` of
+  the record, and a rerun on the same file lists the same items.
+  `repair-orca-prompts` prints the same items at the top level. The key is
+  absent when nothing was replaced.
 - The body becomes one model-channel unit in a container of kind
   `checkpoint` named by the label; checkpoints under one label accumulate.
   A rejected or timed-out body is not staged: the gate holds it for
@@ -292,6 +311,10 @@ vartari replay --status
 - A run first finishes every interrupted replay of the store and lists those
   of other plans under `recovered`. Read their `status`: the exit code speaks
   for the plan asked for only.
+- An ingest step that replaced unpaired surrogate code points lists them
+  under `replaced`, as `checkpoint --source` does. When the gate rejects such
+  a step, `error.reasons` gives the position and the number instead, and when
+  the gate times out, the `error` of each retried attempt does.
 - `--status` lists every replay workflow with each step's state
   (`pending`, `running`, `retried`, `succeeded`, `failed`), its attempts (`retried`,
   `failed`, `succeeded`) and the waits between them.

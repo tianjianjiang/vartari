@@ -445,6 +445,7 @@ Vartari is at version 0.0.0 and has no release. Its records use the Resource Des
 - SHACL checks that a claim links to a recorded source. It does not check that the source text supports the claim.
 - The channel rule says that a claim does not rank above its sources, and that it stays on the model channel until the user confirms it. A claim normally states no channel, and the rule derives one when the claim is read. SHACL rejects a claim that states a channel the rule does not allow.
 - Only claims need a source. The words themselves, such as a session transcript or the body of a checkpoint, are kept as they are, and the words of a transcript do not pass through the gate.
+- Kept as they are means the same sequence of Unicode code points, with one exception: half of a UTF-16 surrogate pair without its other half is not a character, so vartari replaces it with U+FFFD and lists the record under `replaced` in the output of the command.
 - The engine does not verify who typed a note. `--channel user` records what the caller says, so an agent must use it only for the user's own words.
 - SHACL and the reasoner treat silence differently. To SHACL, a required link that is not stated is missing, so the claim is rejected. To the reasoner, what is not stated is only unknown, so it rejects a contradiction but not a gap.
 - SPARQL is used to read, and never to judge whether a claim is true. It answers `vartari query`, and the shapes and the channel rule are partly written in it.

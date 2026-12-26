@@ -17,7 +17,7 @@ from vartari import journal
 from vartari.adapters import transcript
 from vartari.api import open_store as open_kernel_store
 from vartari.checkpoint import DEFAULT_COMPILE_LIMIT_S, CheckpointResult, checkpoint, note_turtle, resume
-from vartari.ingest import unit_iri, write_source
+from vartari.ingest import Ingested, replacements, unit_iri, write_source
 from vartari.kernel.batch import split_records
 from vartari.kernel.gate import Kernel
 from vartari.store.chain import Verdict
@@ -49,6 +49,7 @@ RETRIED = "retried"
 RUNNING = "running"
 NOT_STARTED = "pending"
 RUNTIME = "runtime"
+KEEP_LINE_BREAKS = ""
 
 Pause = Callable[[str, int], None]
 KernelOpener = Callable[[], AbstractContextManager[Kernel]]
@@ -102,6 +103,7 @@ class Outcome:
     records: int
     checkpoint: str | None = None
     skipped: bool = False
+    replaced: tuple[dict[str, object], ...] = ()
 
 
 ACTIVE: dict[str, Runtime] = {}
@@ -164,11 +166,12 @@ def load_plan(plan_path: Path) -> tuple[dict[str, Any], str]:
     return plan, f"replay-{hashlib.sha256(canonical.encode('utf-8')).hexdigest()}"
 
 
-def checked_text(number: int, step: Mapping[str, str]) -> str:
+def checked_text(number: int, step: Mapping[str, str], newline: str | None = None) -> str:
     path = Path(step["path"])
     if file_sha256(path) != step["sha256"]:
         raise RejectedStepError(number, [f"{path} changed after the plan started; its sha256 is not {step['sha256']}"])
-    return path.read_text(encoding="utf-8")
+    with path.open(encoding="utf-8", newline=newline) as opened:
+        return opened.read()
 
 
 def settled(number: int, result: CheckpointResult) -> Outcome:
@@ -190,12 +193,19 @@ def settled(number: int, result: CheckpointResult) -> Outcome:
     return Outcome(sum(len(block.records) for block in blocks), result.checkpoint)
 
 
+def replacement_reasons(written: Ingested) -> list[str]:
+    return [
+        f"{item['position']}: unpaired surrogate code points replaced by U+FFFD: {item['code_points']}"
+        for item in written.replaced
+    ]
+
+
 def ingested(runtime: Runtime, store: Store, root: Path, number: int, step: Mapping[str, str]) -> Outcome:
     checked_text(number, step)
     source = transcript.read(Path(step["path"]))
     units = [unit_iri(source, unit) for unit in source.units]
     if all(store.record_entry(iri) is not None for iri in units) and not journal.staged_entries(runtime.store_path):
-        return Outcome(0, skipped=True)
+        return Outcome(0, skipped=True, replaced=replacements(source))
     written = write_source(store, source, root)
     sessions = list(dict.fromkeys(unit.container_id for unit in source.units))
     result = checkpoint(
@@ -209,8 +219,11 @@ def ingested(runtime: Runtime, store: Store, root: Path, number: int, step: Mapp
         DEFAULT_COMPILE_LIMIT_S,
         sessions,
     )
-    outcome = settled(number, result)
-    return Outcome(len(written.staged) + outcome.records)
+    try:
+        outcome = settled(number, result)
+    except StepFailure as failure:
+        raise type(failure)(number, [*failure.reasons, *replacement_reasons(written)]) from failure
+    return Outcome(len(written.staged) + outcome.records, replaced=written.replaced)
 
 
 def accepted(store: Store, iri: str) -> bool:
@@ -229,7 +242,7 @@ def staged(runtime: Runtime, store: Store, root: Path, number: int, step: Mappin
 
 
 def compiled(runtime: Runtime, store: Store, root: Path, number: int, step: Mapping[str, str]) -> Outcome:
-    body = checked_text(number, step)
+    body = checked_text(number, step, newline=KEEP_LINE_BREAKS)
     found = resume(runtime.kernel, store, runtime.store_path, step["label"])
     present = any(item["text"] == body for item in found["checkpoints"])
     if present and not found["journal"]:
@@ -429,6 +442,7 @@ def step_json(
 ) -> dict[str, Any]:
     attempts = [attempt_json(row, not pending and index == len(rows) - 1) for index, row in enumerate(rows)]
     output = rows[-1]["output"] if rows and rows[-1]["error"] is None else None
+    replaced = None if output is None else output.get("replaced")
     return {
         "step": number,
         "kind": kind,
@@ -439,6 +453,7 @@ def step_json(
         "executor_pid": None if output is None else output["executor_pid"],
         "attempts": attempts,
         "waits_s": waits,
+        **({"replaced": list(replaced)} if replaced else {}),
     }
 
 

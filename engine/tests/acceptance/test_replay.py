@@ -294,6 +294,84 @@ def test_should_end_failed_with_the_reasons_when_the_gate_rejects_and_not_retry_
     assert chain_length(store) == length
 
 
+def cut_transcript_step(folder: Path) -> tuple[dict[str, str], dict[str, object]]:
+    folder.mkdir(parents=True, exist_ok=True)
+    record = {
+        "type": "user",
+        "origin": {"kind": "human"},
+        "promptSource": "typed",
+        "sessionId": SESSION,
+        "uuid": "u-cut",
+        "timestamp": "2026-12-26T09:00:00+09:00",
+        "message": {"role": "user", "content": "cut \ud83d"},
+    }
+    path = folder / "cut.jsonl"
+    path.write_text(json.dumps(record) + "\n", encoding="utf-8")
+    source = claude_code.read(path)
+    [unit] = source.units
+    step = {"ingest": path.name, "sha256": hashlib.sha256(path.read_bytes()).hexdigest(), "label": LABEL}
+    return step, {"position": "u-cut", "record": ingest.unit_iri(source, unit), "code_points": 1}
+
+
+def test_should_report_the_replaced_surrogates_of_an_ingest_step_also_when_it_is_skipped(
+    tmp_path: Path, repository: Path, kernel: Kernel, capsys: pytest.CaptureFixture[str]
+) -> None:
+    step, listed = cut_transcript_step(tmp_path / "plan")
+    store = tmp_path / "store"
+    plan = plan_file(tmp_path / "plan", [step, step])
+    code, result = run_cli(capsys, ["replay", str(plan), "--store", str(store)], kernel, repository)
+    assert code == 0, result
+    assert [(done["skipped"], done["replaced"]) for done in result["steps"]] == [(False, [listed]), (True, [listed])]
+
+
+def test_should_name_the_replaced_surrogates_among_the_reasons_of_a_rejected_ingest_step(
+    tmp_path: Path, repository: Path, kernel: Kernel, capsys: pytest.CaptureFixture[str]
+) -> None:
+    step, _ = cut_transcript_step(tmp_path / "plan")
+    store = tmp_path / "store"
+    dangling = tmp_path / "plan" / written(tmp_path / "plan", "dangling.ttl", DANGLING)
+    run_cli(capsys, ["note", str(dangling), "--store", str(store)], kernel, repository)
+    plan = plan_file(tmp_path / "plan", [step])
+    code, result = run_cli(capsys, ["replay", str(plan), "--store", str(store)], kernel, repository)
+    assert code == 1, result
+    assert result["error"]["type"] == "RejectedStepError"
+    assert "u-cut: unpaired surrogate code points replaced by U+FFFD: 1" in result["error"]["reasons"]
+
+
+def test_should_retry_a_timed_out_ingest_step_and_name_the_replaced_surrogates_in_each_attempt(
+    tmp_path: Path,
+    repository: Path,
+    kernel: Kernel,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    step, _ = cut_transcript_step(tmp_path / "plan")
+    store = tmp_path / "store"
+    run_cli(capsys, ["note", "--text", "waits", "--channel", "user", "--store", str(store)], kernel, repository)
+    monkeypatch.setattr(replay, "DEFAULT_COMPILE_LIMIT_S", 1e-6)
+    plan = plan_file(tmp_path / "plan", [step])
+    result = replay.run(plan, store, repository, shared(kernel), policy=FAST_RETRY)
+    assert result["error"]["type"] == "DBOSMaxStepRetriesExceeded"
+    attempts = result["steps"][0]["attempts"]
+    assert len(attempts) == FAST_RETRY.max_attempts
+    named = "u-cut: unpaired surrogate code points replaced by U+FFFD: 1"
+    assert all(named in attempt["error"] for attempt in attempts[:-1])
+
+
+def test_should_keep_every_line_break_of_a_compiled_body(
+    tmp_path: Path, repository: Path, kernel: Kernel, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "plan"
+    folder.mkdir()
+    (folder / "body.md").write_bytes(b"first\r\nsecond\rthird\n")
+    plan = plan_file(folder, [{"compile": "body.md", "label": LABEL, "session": SESSION}])
+    store = tmp_path / "store"
+    code, result = run_cli(capsys, ["replay", str(plan), "--store", str(store)], kernel, repository)
+    assert code == 0, result
+    with api.open_store(store) as opened:
+        assert api.unit_text(opened, result["steps"][0]["checkpoint"]) == "first\r\nsecond\rthird\n"
+
+
 @pytest.mark.parametrize(
     ("failure", "error_type", "attempts"),
     [
