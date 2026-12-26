@@ -93,8 +93,22 @@ SELECT ?unit WHERE { ?unit om:form om:confirmationActForm ; om:respondsTo ?p . ?
      answer record holding several answers, and a prompt whose human origin the
      transcript does not state (both left unclassified; for Orca chats
      `vartari repair-orca-prompts` ingests the prompts that a snapshot of Orca's
-     journal shows a person typed). A question unit and
+     journal marks as typed, as described below). A question unit and
      a text unit of the same call record separate `om:ModelCall` nodes.
+     `vartari repair-orca-prompts` makes a user unit (case `a` in its output)
+     only of a prompt without a mail prefix whose journal rows have the origin
+     `client`, the source kind `user` or none, and the `typedBy` value `host`
+     (the desktop window) or `device` (a paired device). Such a prompt is
+     case `g` and stays unclassified when its `typedBy` value is `agent`,
+     another value or missing. A launch prompt written by a program is an
+     example. A snapshot with a row that lacks the `typed_by` key is refused:
+     take a new one from the folder `engine` with
+     `uv run --locked python -m tools.orca_journal_snapshot --transcript «session file» --snapshot «new file»`.
+     Limits: `typedBy` is internal to Orca and undocumented, so an Orca
+     release can change it. A prompt that a person types as the first message
+     when creating a chat has no value and stays unclassified. `device` rests
+     on the client not declaring itself an agent, so a program that does not
+     declare itself counts as a person.
    - **Pi**: `vartari checkpoint --source "$PI_SESSION_FILE"` ingests the
      model text of each reply that ends a turn, from every branch of the
      session. Pi sets that variable for the commands of its `bash` tool. The

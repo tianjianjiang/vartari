@@ -11,9 +11,12 @@ CLIENT = "client"
 HOST = "host"
 AGENT = "agent"
 PERSON_KINDS = frozenset({"user", None})
+TYPED_BY = "typed_by"
+TYPED_BY_PERSON = frozenset({"host", "device"})
 CONFLICT = "conflict"
 UNMATCHED = "unmatched"
 USER_CASE = "a"
+NOT_TYPED_CASE = "g"
 MAIL_CASES = frozenset({"b", "e"})
 
 
@@ -60,6 +63,10 @@ def load_snapshot(path: Path) -> Snapshot:
             rows.setdefault(row["record_uuid"], []).append(row)
     except (ValueError, KeyError, TypeError) as error:
         raise SourceError(f"the snapshot {path} is not a journal snapshot: {error}") from error
+    if any(TYPED_BY not in row for row in taken["rows"]):
+        raise SourceError(
+            f"the snapshot {path} has a row without {TYPED_BY}, so an older tool took it. Take a new snapshot"
+        )
     return Snapshot(f"sha256:{hashlib.sha256(data).hexdigest()}", transcript_sha256, rows)
 
 
@@ -103,7 +110,7 @@ def journal_case(rows: list[dict], prefixed: bool) -> str:
         return CONFLICT
     origin, kind = facts.pop()
     if origin == CLIENT and kind in PERSON_KINDS and not prefixed:
-        return USER_CASE
+        return USER_CASE if all(row[TYPED_BY] in TYPED_BY_PERSON for row in rows) else NOT_TYPED_CASE
     if kind == AGENT:
         return "b"
     if origin == CLIENT:
