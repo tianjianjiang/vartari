@@ -1,0 +1,70 @@
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix dc: <http://purl.org/dc/elements/1.1/> .
+@prefix obo: <http://purl.obolibrary.org/obo/> .
+@prefix dev: <https://w3id.org/vartari/development#> .
+@prefix item: <urn:vartari:docs:text-fidelity:> .
+@prefix : <urn:vartari:docs:text-fidelity:shape:> .
+
+:InKinds sh:property [ sh:path skos:inScheme ; sh:hasValue item:kinds ] .
+:InOutcomes sh:property [ sh:path skos:inScheme ; sh:hasValue item:outcomes ] .
+:IsFinding sh:property [ sh:path skos:inScheme ; sh:in ( item:transformations item:defects item:findings ) ; sh:minCount 1 ] .
+
+:CriterionHasRequirement a sh:NodeShape ;
+    sh:targetObjectsOf dev:hasGoal ;
+    sh:property [
+        sh:path [ sh:inversePath prov:wasDerivedFrom ] ;
+        sh:qualifiedValueShape [ sh:class obo:IAO_0000055 ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "A success criterion of the intent has no requirement in the specification."
+    ] .
+
+:RequirementServesCriterion a sh:NodeShape ;
+    sh:targetClass obo:IAO_0000055 ;
+    sh:property [
+        sh:path prov:wasDerivedFrom ;
+        sh:minCount 1 ;
+        sh:class obo:IAO_0000005 ;
+        sh:message "A requirement names no success criterion, or one the intent does not have."
+    ] .
+
+:TransformationHasOneKind a sh:NodeShape ;
+    sh:targetSubjectsOf skos:related ;
+    sh:property [
+        sh:path skos:broader ; sh:minCount 1 ; sh:maxCount 1 ; sh:node :InKinds ;
+        sh:message "An allowed transformation belongs to no kind, to several, or to one the specification does not list."
+    ] .
+
+:TransformationHasOneOutcome a sh:NodeShape ;
+    sh:targetSubjectsOf skos:related ;
+    sh:property [
+        sh:path skos:related ; sh:minCount 1 ; sh:maxCount 1 ; sh:node :InOutcomes ;
+        sh:message "An allowed transformation does not end in exactly one of: reported, refused."
+    ] .
+
+:PlaceIsDecided a sh:NodeShape ;
+    sh:targetSubjectsOf dc:identifier ;
+    sh:property [
+        sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:node :IsFinding ;
+        sh:message "A place is not decided: it names no listed transformation, no listed defect, and neither none nor outside."
+    ] .
+
+:DefectBreaksRequirement a sh:NodeShape ;
+    sh:targetSubjectsOf skos:inScheme ;
+    sh:or ( [ sh:not [ sh:property [ sh:path skos:inScheme ; sh:hasValue item:defects ] ] ]
+            [ sh:property [ sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:class obo:IAO_0000055 ] ] ) ;
+    sh:message "A defect names no requirement, or one the specification does not have." .
+
+:DefectHasOneKind a sh:NodeShape ;
+    sh:targetSubjectsOf skos:inScheme ;
+    sh:or ( [ sh:not [ sh:property [ sh:path skos:inScheme ; sh:hasValue item:defects ] ] ]
+            [ sh:property [ sh:path skos:broader ; sh:minCount 1 ; sh:maxCount 1 ; sh:node :InKinds ] ] ) ;
+    sh:message "A defect belongs to no kind, to several, or to one the specification does not list." .
+
+:IntentItemIsAnswered a sh:NodeShape ;
+    sh:targetSubjectsOf dc:source ;
+    sh:property [
+        sh:path [ sh:inversePath prov:wasDerivedFrom ] ; sh:minCount 1 ;
+        sh:message "An open question or an observed case of the intent has no answer in the specification."
+    ] .
