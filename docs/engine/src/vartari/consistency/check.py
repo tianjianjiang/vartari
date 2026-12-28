@@ -10,11 +10,20 @@ OBO = Namespace("http://purl.obolibrary.org/obo/")
 DEV = Namespace("https://w3id.org/vartari/development#")
 ITEM = Namespace("urn:vartari:docs:text-fidelity:")
 INTENT, SPEC = ITEM.intent, ITEM.spec
-KINDS, TRANSFORMATIONS, DEFECTS, OUTCOMES = (
+KINDS, TRANSFORMATIONS, DEFECTS, OUTCOMES, DECISIONS = (
     ITEM.kinds,
     ITEM.transformations,
     ITEM.defects,
     ITEM.outcomes,
+    ITEM.decisions,
+)
+RECORD_FILE = re.compile(r"(\d{4}-\d{2}-\d{2})-[a-z0-9]+(-[a-z0-9]+)*\.md")
+RECORD_SECTIONS = (
+    "Context and problem",
+    "Decision drivers",
+    "Considered options",
+    "Decision outcome",
+    "Consequences",
 )
 FINDINGS_WITHOUT_TARGET = ("none", "outside")
 SH = Namespace("http://www.w3.org/ns/shacl#")
@@ -141,6 +150,39 @@ def spec_items(graph: Graph, spec: str) -> list[str]:
         for text in re.findall(r"^### (.+)$", section(spec, heading), re.MULTILINE):
             graph.add((node("answer", text), RDF.type, PROV.Entity))
             graph.add((node("answer", text), PROV.wasDerivedFrom, node(group, text)))
+    for text in re.findall(
+        r"^- (.+)$", section(spec, "Decisions to record"), re.MULTILINE
+    ):
+        concept(graph, DECISIONS, node("decision", text), text)
+    return problems
+
+
+def record_items(graph: Graph, folder: Path, spec: str) -> list[str]:
+    problems = []
+    listed = re.findall(r"^- (.+)$", section(spec, "Decisions to record"), re.MULTILINE)
+    for path in sorted(folder.iterdir()):
+        named = RECORD_FILE.fullmatch(path.name)
+        if named is None:
+            problems.append(f"{path.name!r} is not named YYYY-MM-DD-«name».md")
+            continue
+        text = path.read_text(encoding="utf-8")
+        decisions = re.findall(
+            r"^Decision of the specification: (.+)$", text, re.MULTILINE
+        )
+        if len(decisions) != 1:
+            problems.append(f"record {path.name!r} does not name one decision")
+            continue
+        if decisions[0] not in listed and any(
+            node("decision", decisions[0]) == node("decision", one) for one in listed
+        ):
+            problems.append(f"record {path.name!r} changes the text of its decision")
+        headings = re.findall(r"^## (.+)$", text, re.MULTILINE)
+        if headings[: len(RECORD_SECTIONS)] != list(RECORD_SECTIONS):
+            problems.append(f"record {path.name!r} lacks a section or orders them")
+        record = node("record", path.stem)
+        graph.add((record, RDF.type, PROV.Entity))
+        graph.add((record, DC.date, Literal(named.group(1))))
+        graph.add((record, PROV.wasDerivedFrom, node("decision", decisions[0])))
     return problems
 
 
@@ -178,7 +220,7 @@ def controls(graph: Graph) -> dict[str, Graph]:
     defect = next(graph.subjects(SKOS.inScheme, DEFECTS))
     place = next(graph.subjects(DC.identifier, None))
     question = next(graph.subjects(DC.source, INTENT))
-    return {
+    checked = {
         "CriterionHasRequirement": with_added(
             graph,
             (INTENT, DEV.hasGoal, ITEM.extra),
@@ -200,6 +242,16 @@ def controls(graph: Graph) -> dict[str, Graph]:
         "DefectHasOneKind": without(graph, (defect, SKOS.broader, None)),
         "IntentItemIsAnswered": without(graph, (None, PROV.wasDerivedFrom, question)),
     }
+    record = next(graph.subjects(DC.date, None), None)
+    if record is not None:
+        recorded = next(graph.objects(record, PROV.wasDerivedFrom))
+        checked["RecordIsOfNamedDecision"] = without(
+            graph, (record, PROV.wasDerivedFrom, None)
+        )
+        checked["DecisionHasAtMostOneRecord"] = with_added(
+            graph, (ITEM.extra, PROV.wasDerivedFrom, recorded)
+        )
+    return checked
 
 
 def main() -> int:
@@ -209,6 +261,7 @@ def main() -> int:
     graph = Graph()
     intent_items(graph, intent)
     problems = spec_items(graph, spec)
+    problems += record_items(graph, FOLDER.parent / "adr", spec)
     problems += [f"shape {name} fails" for name in sorted(failed_shapes(graph, shapes))]
     declared = {
         str(shape).rsplit(":", 1)[-1]

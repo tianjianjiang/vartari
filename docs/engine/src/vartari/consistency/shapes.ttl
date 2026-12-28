@@ -9,6 +9,7 @@
 
 :InKinds sh:property [ sh:path skos:inScheme ; sh:hasValue item:kinds ] .
 :InOutcomes sh:property [ sh:path skos:inScheme ; sh:hasValue item:outcomes ] .
+:InDecisions sh:property [ sh:path skos:inScheme ; sh:hasValue item:decisions ] .
 :IsFinding sh:property [ sh:path skos:inScheme ; sh:in ( item:transformations item:defects item:findings ) ; sh:minCount 1 ] .
 
 :CriterionHasRequirement a sh:NodeShape ;
@@ -68,3 +69,16 @@
         sh:path [ sh:inversePath prov:wasDerivedFrom ] ; sh:minCount 1 ;
         sh:message "An open question or an observed case of the intent has no answer in the specification."
     ] .
+
+:RecordIsOfNamedDecision a sh:NodeShape ;
+    sh:targetSubjectsOf dc:date ;
+    sh:property [
+        sh:path prov:wasDerivedFrom ; sh:minCount 1 ; sh:maxCount 1 ; sh:node :InDecisions ;
+        sh:message "A decision record names no decision, several, or one the specification does not name."
+    ] .
+
+:DecisionHasAtMostOneRecord a sh:NodeShape ;
+    sh:targetSubjectsOf skos:inScheme ;
+    sh:or ( [ sh:not [ sh:property [ sh:path skos:inScheme ; sh:hasValue item:decisions ] ] ]
+            [ sh:property [ sh:path [ sh:inversePath prov:wasDerivedFrom ] ; sh:maxCount 1 ] ] ) ;
+    sh:message "A decision the specification names has more than one record." .
